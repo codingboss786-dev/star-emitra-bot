@@ -1,11 +1,12 @@
 {
   "name": "star-emitra-whatsapp-bot",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.21.0"
+    "express": "^4.21.0",
+    "jimp": "^0.22.12"
   }
 }
