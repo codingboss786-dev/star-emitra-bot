@@ -1,12 +1,28 @@
 {
-  "name": "star-emitra-whatsapp-bot",
-  "version": "2.0.0",
+  "name": "star-emitra-bot",
+  "version": "1.0.0",
+  "description": "STAR E-MITRA & CSC CENTER - WhatsApp Business Automation Bot (Node.js + Meta Cloud API + Gemini)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "node server.js"
   },
+  "keywords": [
+    "whatsapp",
+    "meta-cloud-api",
+    "emtra",
+    "csc",
+    "kishangarh",
+    "gemini",
+    "express"
+  ],
+  "author": "Shekh Firoz - STAR E-MITRA & CSC CENTER",
+  "license": "MIT",
   "dependencies": {
-    "express": "^4.21.0",
-    "jimp": "^0.22.12"
+    "express": "^4.19.2",
+    "sharp": "^0.33.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
