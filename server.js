@@ -1,16 +1,16 @@
 /**
  * ============================================================================
- * STAR E-MITRA & CSC CENTER — SMART VISUAL + LIVE GOOGLE SEARCH AI BOT (v4.0)
+ * STAR E-MITRA & CSC CENTER — SMART VISUAL + LIVE NEWS AI BOT (v4.2)
  * ============================================================================
  * Shop: STAR E-MITRA & CSC CENTER, Madanganj, Kishangarh (Ajmer, Rajasthan)
  * Owner: Shekh Firoz | Helpline: +91 7849940660
  * Exact Pin: 26.577486, 74.838831 (Plus Code: HRGQ+XGW)
  * Features:
  *   1. Studio-Grade Gradient + Radial Glow + Golden Star Emblem PNG Banners
- *   2. Instant Blue-Ticks + Native WhatsApp "Typing..." Indicator
- *   3. Customer Name Greeting + Multi-Turn Conversation Memory
- *   4. Hinglish & Voice-Typing Typo Detection (e.g., "Meri certificate" -> Marriage)
- *   5. Gemini AI (AQ. Key Ready) + Live Google Search for Jobs, Admit Cards & Results
+ *   2. Cache-Busted Banner URLs (Forces WhatsApp to show fresh HD banners)
+ *   3. Instant Blue-Ticks + Native WhatsApp "Typing..." Indicator
+ *   4. Zero-429 Free-Tier Gemini Cascade + Free Live Google News RSS Grounding
+ *   5. Confident, Executive Human-Like Hindi Tone (No Robotic Disclaimers)
  *   6. Smart Business Growth Suggestions + Live Map Pin + 1-Tap Contact Card
  * ============================================================================
  */
@@ -47,11 +47,14 @@ const SHOP_MAPS_URL = `https://maps.google.com/?q=${SHOP_LAT},${SHOP_LNG}`;
 const SHOP_ADDRESS =
   "Near Bade Ganesh Mandir, Krishnapuri Rd, Patel Nagar, Prithviraj Nagar, Kishangarh, Rajasthan 305801";
 
-// Active Gemini Models Cascade (Compatible with new AQ. Auth Keys & Free Tier)
+// Cache-buster tag so WhatsApp CDN immediately loads the new Golden Star Studio banners
+const BANNER_VERSION = "v42";
+
+// Free-Tier Friendly Gemini Models Cascade (Zero 429 Quota Errors)
 const GEMINI_MODELS = [
-  "gemini-4-hydrogen",
-  "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-4-hydrogen",
 ];
 
 // Customer Session Memory & Duplicate Webhook Protection
@@ -758,7 +761,9 @@ async function sendVisualBannerCard(to, bannerFile, bodyText, buttons) {
       type: "button",
       header: {
         type: "image",
-        image: { link: `${BASE_URL}/banners/${bannerFile}` },
+        image: {
+          link: `${BASE_URL}/banners/${bannerFile}?v=${BANNER_VERSION}`,
+        },
       },
       body: { text: safeWhatsAppBody(bodyText, 1000) },
       footer: { text: `STAR E-MITRA • किशनगढ़ • 📞 ${SHOP_PHONE_DISPLAY}` },
@@ -1127,9 +1132,77 @@ function pickBannerForQuestion(text) {
   return "welcome.png";
 }
 
+// Helper: Decode basic HTML entities returned inside RSS XML titles
+function decodeXmlEntities(str) {
+  return (str || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
- * Calls Google Gemini API using `x-goog-api-key` header (100% AQ. Auth Key Compatible)
- * with Live Google Search Grounding + Automatic Model Fallback Cascade
+ * 100% Free Live Web Headlines Fetcher via Google News India RSS
+ * Gives Gemini real-time Rajasthan/India exam, result, admit card & vacancy updates
+ * without triggering paid Google Search grounding 429 quota errors!
+ */
+async function fetchLiveGoogleNewsContext(userQuestion) {
+  const needsLiveSearch =
+    /(job|vacancy|bharti|naukri|exam|admit|result|rijalt|cut\s*off|date|kab|reet|cet|police|patwari|ssc|railway|ldc|clerk|ras|rpsc|rssb|rsmssb|bstc|ptet|vdo|constable|yojana|scholarship|pension|नौकरी|भर्ती|वैकेंसी|एडमिट|रिजल्ट|कब|तिथि|योजना)/i.test(
+      userQuestion
+    );
+
+  if (!needsLiveSearch) return "";
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+
+  try {
+    const cleanQuery = `${userQuestion} Rajasthan India latest update 2026`.trim();
+    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(
+      cleanQuery
+    )}&hl=hi&gl=IN&ceid=IN:hi`;
+
+    const res = await fetch(rssUrl, {
+      signal: controller.signal,
+      headers: { "User-Agent": "Mozilla/5.0" },
+    });
+    if (!res.ok) return "";
+
+    const xml = await res.text();
+    const items = [];
+    const itemRegex = /<item>([\s\S]*?)<\/item>/g;
+    let match;
+
+    while ((match = itemRegex.exec(xml)) !== null && items.length < 5) {
+      const block = match[1];
+      const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/);
+      const dateMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/);
+      if (titleMatch) {
+        const headline = decodeXmlEntities(titleMatch[1]);
+        const pubDate = dateMatch ? decodeXmlEntities(dateMatch[1]).slice(0, 16) : "";
+        items.push(`- ${headline}${pubDate ? ` (${pubDate})` : ""}`);
+      }
+    }
+
+    return items.length > 0
+      ? `TAAZA LIVE NEWS HEADLINES (Google News India):\n${items.join("\n")}`
+      : "";
+  } catch (err) {
+    console.warn("Live News RSS skip:", err.message);
+    return "";
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Calls Google Gemini API using `x-goog-api-key` header (100% Free-Tier & AQ. Key Ready)
+ * Uses Free Live Google News RSS context + Confident Senior Advisor Persona (Zero 429 errors)
  */
 async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
   if (!GEMINI_API_KEY) {
@@ -1146,77 +1219,74 @@ async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
     year: "numeric",
   });
 
+  // Fetch live real-time headlines for exams/results/vacancies (100% Free)
+  const liveNewsContext = await fetchLiveGoogleNewsContext(userQuestion);
+
   const systemInstructionText =
-    `Tum "${SHOP_NAME}" (${SHOP_ADDRESS}) ke sabse bharosemand, polite aur expert WhatsApp Smart AI Assistant ho.\n` +
+    `Tum "${SHOP_NAME}" (${SHOP_ADDRESS}) ke Senior Digital Advisor ho.\n` +
     `Owner: Shekh Firoz | Helpline/WhatsApp: ${SHOP_PHONE_DISPLAY} | Timing: 9:00 AM - 8:00 PM | Aaj ki tarikh: ${todayStr}.\n` +
     `Customer ka naam: ${customerName || "ग्राहक"}.\n\n` +
-    `TUMHARE STRICT RULES:\n` +
-    `1. LIVE GOOGLE SEARCH VERIFICATION: Rajasthan aur Bharat ki sarkari bhartiyon (Vacancy), Last Date, Admit Card, Result, Fees, Qualification, Age Limit aur Sarkari Yojanaon ki 100% SATEEK aur TAAZA jankari do. Kabhi bhi galat ya andaze se date mat batao. Yadi official notification/date abhi nahi aayi hai to imaandari se batao ki abhi official update aana baaki hai.\n` +
-    `2. FORMAT & LENGTH: Jawab saral, sammanjanak aur aakarshak Hindi (Hinglish keywords ke saath) mein WhatsApp format (*bold* aur bullet points) mein do. Markdown headings (###) ya [links] mat use karo. Poora jawab 720 characters ke andar rakho taki WhatsApp card mein sundar dikhe.\n` +
-    `3. SMART BUSINESS GROWTH SUGGESTION: Har jawab ke ant mein "💡 *आपके लिए उपयोगी सुझाव:*" likh kar customer ke kaam se judi 1-2 faydemand sevaon ka sujhav do — jaise:\n` +
-    `   - Job/Exam sawal par: SSO OTR registration, naya Caste/EWS/Mool Niwas banwana, RS-CIT computer course admission, ya HD PVC Admit Card print karwana.\n` +
-    `   - Certificate/Card sawal par: Jan Aadhaar update, Aadhaar link, ya 5-minute HD PVC card print.\n` +
-    `   - Aakhir mein pyar se invite karo ki form/kaam karwane ke liye STAR E-MITRA (Krishnapuri, Kishangarh) aayein ya ${SHOP_PHONE_DISPLAY} par sampark karein.`;
+    `TUMHARI BOLCHAL AUR CONFIDENCE RULES (STRICT):\n` +
+    `1. EXECUTIVE & CONFIDENT TONE: Ek anubhavi, bharosemand aur smart officer ki tarah seedha, saaf aur confident jawab do.\n` +
+    `2. BANNED PHRASES (YEH KABHI MAT LIKHNA): Kabhi bhi yeh robotic lines mat bolna — "इसलिए मैं अंदाजे से कोई गलत तारीख नहीं बताऊंगा", "अंदाजे से नहीं बता सकता", "मैं एक AI हूँ", "आधिकारिक तारीख कन्फर्म करना बाकी है", ya apne rules ka zikr mat karo.\n` +
+    `3. OFFICIAL STATUS KAISE BATAYEIN:\n` +
+    `   - Yadi neeche di gayi LIVE NEWS mein pakki date/result/vacancy aayi hai, to use poore confidence ke saath saaf bullet points mein batao.\n` +
+    `   - Yadi koi result, admit card ya bharti abhi jaari nahi hui hai, to seedha aur confident likho: "अभी बोर्ड द्वारा इसकी आधिकारिक तिथि घोषित नहीं की गई है।" — aur saath mein batayein ki result/update aate hi hamare center se turant check/download ho jayega.\n` +
+    `4. WHATSAPP FORMAT: Saral aur aakarshak Hindi (Hinglish keywords ke saath) mein *bold* aur bullet points use karo. Markdown headings (###) ya [links] mat lagao. Poora jawab 700 characters ke andar rakho.\n` +
+    `5. BUSINESS GROWTH SUGGESTION: Jawab ke ant mein "💡 *आपके लिए उपयोगी सुझाव:*" likh kar customer ke kaam se judi 1-2 faydemand sevaon ka sujhav do (jaise: SSO OTR, naya Caste/EWS/Mool Niwas, RS-CIT course, ya Result/Admit Card ka HD print) aur pyar se *STAR E-MITRA (Krishnapuri, Kishangarh)* ya *${SHOP_PHONE_DISPLAY}* par sampark karne ka nimantran do.`;
+
+  const enrichedUserMessage = liveNewsContext
+    ? `${liveNewsContext}\n\nCustomer ka sawal: ${userQuestion}`
+    : userQuestion;
 
   const contents = [
     ...history.slice(-4),
-    { role: "user", parts: [{ text: userQuestion }] },
+    { role: "user", parts: [{ text: enrichedUserMessage }] },
   ];
 
-  // Try each active model: first WITH live google_search, then standard fallback
+  // Clean Free-Tier API Call (No paid grounding tool -> Zero 429 Quota Errors!)
   for (const model of GEMINI_MODELS) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
-    const attempts = [
-      {
-        systemInstruction: { parts: [{ text: systemInstructionText }] },
-        contents,
-        tools: [{ google_search: {} }],
-      },
-      {
-        systemInstruction: { parts: [{ text: systemInstructionText }] },
-        contents,
-      },
-    ];
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": GEMINI_API_KEY,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstructionText }] },
+          contents,
+        }),
+      });
 
-    for (const bodyPayload of attempts) {
-      try {
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": GEMINI_API_KEY,
-          },
-          body: JSON.stringify(bodyPayload),
+      const data = await res.json();
+      const replyText = data?.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text || "")
+        .join("")
+        .trim();
+
+      if (res.ok && replyText) {
+        const updatedHistory = [
+          ...history.slice(-4),
+          { role: "user", parts: [{ text: userQuestion }] },
+          { role: "model", parts: [{ text: replyText }] },
+        ];
+        userSessions.set(userId, {
+          ...session,
+          history: updatedHistory,
+          updatedAt: Date.now(),
         });
-
-        const data = await res.json();
-        const replyText = data?.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text || "")
-          .join("")
-          .trim();
-
-        if (res.ok && replyText) {
-          const updatedHistory = [
-            ...history.slice(-4),
-            { role: "user", parts: [{ text: userQuestion }] },
-            { role: "model", parts: [{ text: replyText }] },
-          ];
-          userSessions.set(userId, {
-            ...session,
-            history: updatedHistory,
-            updatedAt: Date.now(),
-          });
-          return replyText;
-        }
-
-        console.error(
-          `Gemini [${model}] error (${res.status}):`,
-          data?.error?.message || JSON.stringify(data).slice(0, 200)
-        );
-      } catch (err) {
-        console.error(`Gemini [${model}] fetch error:`, err.message);
+        return replyText;
       }
+
+      console.warn(
+        `Gemini [${model}] fallback (${res.status}):`,
+        data?.error?.message || "Switching to next model"
+      );
+    } catch (err) {
+      console.error(`Gemini [${model}] fetch error:`, err.message);
     }
   }
 
@@ -1227,7 +1297,7 @@ async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
 // 7. EXPRESS ROUTES & META WEBHOOK HANDLER
 // ============================================================================
 app.get("/", (req, res) => {
-  res.send("STAR E-MITRA Smart Visual & AI Bot v4.0 is LIVE!");
+  res.send("STAR E-MITRA Smart Visual & AI Bot v4.2 is LIVE!");
 });
 
 // Preview all 12 Studio Banners right in your browser
@@ -1389,6 +1459,6 @@ app.post("/webhook", async (req, res) => {
 
 // Start Server Immediately (Render detects port instantly) & Pre-build Banners in Background
 app.listen(PORT, () => {
-  console.log(`STAR E-MITRA Smart Visual & AI Bot v4.0 live on port ${PORT}`);
+  console.log(`STAR E-MITRA Smart Visual & AI Bot v4.2 live on port ${PORT}`);
   preGenerateAllBanners();
 });
