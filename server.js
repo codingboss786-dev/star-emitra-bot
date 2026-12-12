@@ -1058,7 +1058,7 @@ async function sendOfficialCtaUrlCard(
         },
       },
       body: { text: safeWhatsAppBody(bodyText, 1000) },
-      footer: { text: `STAR E-MITRA • किशनगढ़ • मुख्य मेनू के लिए "Menu" लिखें` },
+      footer: { text: `STAR E-MITRA • किशनगढ़ • मेनू हेतु "Menu" लिखें` },
       action: {
         name: "cta_url",
         parameters: {
@@ -1079,7 +1079,7 @@ async function sendOfficialCtaUrlCard(
 
 async function sendFullServiceMenu(to, customerName) {
   const greeting = customerName ? `*${customerName} जी*, ` : "";
-  await callMetaMessagesAPI({
+  const sent = await callMetaMessagesAPI({
     messaging_product: "whatsapp",
     to,
     type: "interactive",
@@ -1096,7 +1096,8 @@ async function sendFullServiceMenu(to, customerName) {
         button: "📋 सेवाएँ चुनें",
         sections: [
           {
-            title: "सरकारी नौकरी व प्रमाण पत्र",
+            // Meta Cloud API strict limit: max 24 characters for section title
+            title: "नौकरी व प्रमाण पत्र",
             rows: [
               {
                 id: "jobs",
@@ -1126,7 +1127,8 @@ async function sendFullServiceMenu(to, customerName) {
             ],
           },
           {
-            title: "कार्ड, योजना व अन्य सेवाएँ",
+            // Meta Cloud API strict limit: max 24 characters for section title
+            title: "कार्ड, योजना व सेवा",
             rows: [
               {
                 id: "cards",
@@ -1159,156 +1161,19 @@ async function sendFullServiceMenu(to, customerName) {
       },
     },
   });
-}
 
-async function sendLocationAndContactCard(to) {
-  await callMetaMessagesAPI({
-    messaging_product: "whatsapp",
-    to,
-    type: "location",
-    location: {
-      latitude: SHOP_LAT,
-      longitude: SHOP_LNG,
-      name: SHOP_NAME,
-      address: SHOP_ADDRESS,
-    },
-  });
-
-  await callMetaMessagesAPI({
-    messaging_product: "whatsapp",
-    to,
-    type: "contacts",
-    contacts: [
-      {
-        name: {
-          formatted_name: "STAR E-MITRA (Shekh Firoz)",
-          first_name: "STAR E-MITRA",
-          last_name: "Kishangarh",
-        },
-        org: {
-          company: SHOP_NAME,
-          title: "Authorized E-Mitra & CSC Operator",
-        },
-        phones: [
-          {
-            phone: "+91 78499 40660",
-            type: "WORK",
-            wa_id: SHOP_PHONE_WA,
-          },
-        ],
-        urls: [{ url: SHOP_WEBSITE, type: "WORK" }],
-      },
-    ],
-  });
-}
-
-/**
- * Dynamic, Context-Aware Service & Apply Booking Router
- * NEVER misroutes Marriage/Birth/Caste/Custom AI topics to "Sarkari Naukri"!
- */
-async function sendServiceResponse(to, serviceId, customerName) {
-  const prev = userSessions.get(to) || { history: [] };
-
-  if (serviceId === "menu") {
-    return sendFullServiceMenu(to, customerName);
-  }
-
-  // Dynamic & Service-Specific Apply Booking Flow (Uses Official Meta CTA URL Button)
-  if (serviceId.startsWith("apply_")) {
-    const rawKey = serviceId.replace("apply_", "");
-
-    let targetCategory = "welcome";
-    let topicTitleHindi = "ई-मित्र डिजिटल सेवा";
-    let topicTitleShortEn = "E-Mitra Service";
-
-    if (rawKey === "dynamic") {
-      // Pull exact context remembered from the customer's AI conversation!
-      targetCategory = BANNER_THEMES[prev.lastCategory]
-        ? prev.lastCategory
-        : "welcome";
-      topicTitleHindi =
-        prev.lastTopicTitle ||
-        SERVICE_DATA[targetCategory]?.label ||
-        "ई-मित्र डिजिटल सेवा";
-      topicTitleShortEn =
-        prev.lastTopicEn ||
-        SERVICE_DATA[targetCategory]?.enLabel ||
-        "E-Mitra Service";
-    } else if (rawKey === "jobs") {
-      targetCategory = "jobs";
-      topicTitleHindi = "सरकारी नौकरी ऑनलाइन फॉर्म";
-      topicTitleShortEn = "Govt Job Online Form";
-    } else if (SERVICE_DATA[rawKey]) {
-      targetCategory = rawKey;
-      topicTitleHindi = SERVICE_DATA[rawKey].label;
-      topicTitleShortEn = SERVICE_DATA[rawKey].enLabel;
-    }
-
-    userSessions.set(to, {
-      ...prev,
-      lastCategory: targetCategory,
-      lastTopicTitle: topicTitleHindi,
-      lastTopicEn: topicTitleShortEn,
-      awaitingDocs: true,
-      updatedAt: Date.now(),
-    });
-
-    // Clean, short WhatsApp pre-filled message (hidden neatly inside CTA button)
-    const waPrefillText = `Namaste STAR E-MITRA, mujhe "${topicTitleShortEn}" ke liye apply karwana hai.`;
-    const waDirectLink = `https://wa.me/${SHOP_PHONE_WA}?text=${encodeURIComponent(
-      waPrefillText
-    )}`;
-
-    const personalLine = customerName ? `*${customerName} जी*, ` : "";
-
-    return sendOfficialCtaUrlCard(
+  // Safety fallback: ensures the customer never gets silence if Meta rejects the list
+  if (!sent) {
+    await sendVisualBannerCard(
       to,
-      `${targetCategory}.png`,
-      `✅ *आवेदन बुकिंग — ${topicTitleHindi}*\n` +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `🙏 ${personalLine}आप घर बैठे अपना आवेदन शुरू कर सकते हैं:\n\n` +
-        `1️⃣ *यहीं दस्तावेज़ भेजें:* अपने आधार कार्ड, फोटो व ज़रूरी कागज़ात की साफ़ तस्वीर सीधे इसी चैट में भेज दें।\n` +
-        `2️⃣ *ऑपरेटर से सीधी बात करें:* तुरंत आवेदन या फीस की जानकारी के लिए नीचे *"💬 सीधी बात करें"* बटन पर टैप करें।\n\n` +
-        `📞 *सीधा कॉल नंबर:* *${SHOP_PHONE_DISPLAY}*\n` +
-        `⏰ *दुकान समय:* सुबह 9:00 से रात 8:00 बजे तक`,
-      "💬 सीधी बात करें",
-      waDirectLink
+      "welcome.png",
+      `🙏 नमस्ते ${greeting}नीचे से अपनी सेवा चुनें या सीधे अपना सवाल लिखकर भेजें:`,
+      [
+        { type: "reply", reply: { id: "jobs", title: "🔥 सरकारी नौकरी" } },
+        { type: "reply", reply: { id: "marriage", title: "💍 विवाह प्रमाण" } },
+        { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
+      ]
     );
-  }
-
-  // Save current topic in session memory
-  if (serviceId === "jobs") {
-    userSessions.set(to, {
-      ...prev,
-      lastCategory: "jobs",
-      lastTopicTitle: "सरकारी नौकरी ऑनलाइन फॉर्म",
-      lastTopicEn: "Govt Job Online Form",
-      updatedAt: Date.now(),
-    });
-    return sendVisualBannerCard(to, "jobs.png", buildJobsCardBody(), [
-      { type: "reply", reply: { id: "apply_jobs", title: "📤 फॉर्म भरवाएं" } },
-      { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
-      { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
-    ]);
-  }
-
-  const card = SERVICE_DATA[serviceId];
-  if (!card) {
-    return sendFullServiceMenu(to, customerName);
-  }
-
-  userSessions.set(to, {
-    ...prev,
-    lastCategory: serviceId,
-    lastTopicTitle: card.label,
-    lastTopicEn: card.enLabel,
-    updatedAt: Date.now(),
-  });
-
-  await sendVisualBannerCard(to, card.banner, card.body, card.buttons);
-
-  if (serviceId === "contact") {
-    await sendLocationAndContactCard(to);
   }
 }
 
