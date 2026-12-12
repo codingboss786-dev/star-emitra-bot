@@ -1,7 +1,17 @@
 /**
  * ============================================================================
- * STAR E-MITRA & CSC CENTER — ENTERPRISE WHATSAPP SMART ASSISTANT (v3.0)
- * Location: Bade Ganesh Mandir Wali Gali, Krishnapuri, Madanganj, Kishangarh
+ * STAR E-MITRA & CSC CENTER — SMART VISUAL + LIVE GOOGLE SEARCH AI BOT (v4.0)
+ * ============================================================================
+ * Shop: STAR E-MITRA & CSC CENTER, Madanganj, Kishangarh (Ajmer, Rajasthan)
+ * Owner: Shekh Firoz | Helpline: +91 7849940660
+ * Exact Pin: 26.577486, 74.838831 (Plus Code: HRGQ+XGW)
+ * Features:
+ *   1. Studio-Grade Gradient + Radial Glow + Golden Star Emblem PNG Banners
+ *   2. Instant Blue-Ticks + Native WhatsApp "Typing..." Indicator
+ *   3. Customer Name Greeting + Multi-Turn Conversation Memory
+ *   4. Hinglish & Voice-Typing Typo Detection (e.g., "Meri certificate" -> Marriage)
+ *   5. Gemini AI (AQ. Key Ready) + Live Google Search for Jobs, Admit Cards & Results
+ *   6. Smart Business Growth Suggestions + Live Map Pin + 1-Tap Contact Card
  * ============================================================================
  */
 
@@ -13,212 +23,479 @@ const Jimp = require("jimp");
 const app = express();
 app.use(express.json());
 
-// Environment Variables (Render Dashboard se aate hain)
+// ============================================================================
+// 1. ENVIRONMENT & SHOP CONFIGURATION
+// ============================================================================
 const PORT = process.env.PORT || 3000;
-const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
-const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
-const VERIFY_TOKEN = process.env.VERIFY_TOKEN || "staremitra2026";
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
-const BASE_URL =
-  process.env.RENDER_EXTERNAL_URL || "https://star-emitra-bot.onrender.com";
+const WHATSAPP_TOKEN = (process.env.WHATSAPP_TOKEN || "").trim();
+const PHONE_NUMBER_ID = (process.env.PHONE_NUMBER_ID || "").trim();
+const VERIFY_TOKEN = (process.env.VERIFY_TOKEN || "staremitra2026").trim();
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
+const BASE_URL = (
+  process.env.RENDER_EXTERNAL_URL || "https://star-emitra-bot.onrender.com"
+).replace(/\/+$/, "");
 
-// Shop Constant Details
+// Shop Exact Details (Verified from Owner's Google Maps Pin)
+const SHOP_NAME = "STAR E-MITRA & CSC CENTER";
 const SHOP_PHONE_DISPLAY = "7849940660";
 const SHOP_PHONE_WA = "917849940660";
+const SHOP_WEBSITE = "https://shekh-firoz.netlify.app/";
+const SHOP_LAT = 26.577486;
+const SHOP_LNG = 74.838831;
+const SHOP_PLUS_CODE = "HRGQ+XGW";
+const SHOP_MAPS_URL = `https://maps.google.com/?q=${SHOP_LAT},${SHOP_LNG}`;
 const SHOP_ADDRESS =
-  "Bade Ganesh Mandir Wali Gali, Krishnapuri, Madanganj, Kishangarh (Ajmer)";
+  "Near Bade Ganesh Mandir, Krishnapuri Rd, Patel Nagar, Prithviraj Nagar, Kishangarh, Rajasthan 305801";
 
-// Customer Session Memory (G्राहक kis service par baat kar raha hai, yaad rakhne ke liye)
+// Active Gemini Models Cascade (Compatible with new AQ. Auth Keys & Free Tier)
+const GEMINI_MODELS = [
+  "gemini-4-hydrogen",
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+];
+
+// Customer Session Memory & Duplicate Webhook Protection
 const userSessions = new Map();
 const processedMessages = new Set();
 
+// Automatic session cleanup every 30 minutes to keep memory lightweight
+setInterval(() => {
+  const expiryMs = 1000 * 60 * 60 * 6; // 6 hours
+  const now = Date.now();
+  for (const [key, session] of userSessions.entries()) {
+    if (now - (session.updatedAt || 0) > expiryMs) {
+      userSessions.delete(key);
+    }
+  }
+}, 1000 * 60 * 30);
+
 // ============================================================================
-// 1. LATEST GOVT JOBS DATA (Yahan se kabhi bhi nayi bharti update karein)
+// 2. LATEST GOVT JOBS QUICK BOARD (Update Anytime from GitHub)
 // ============================================================================
 const LATEST_JOBS = [
   {
-    title: "राजस्थान नई भर्ती (CET / पुलिस / पटवारी / चतुर्थ श्रेणी)",
+    title: "राजस्थान नई भर्ती अपडेट (CET / पुलिस / पटवारी / चतुर्थ श्रेणी)",
     qualification: "10वीं / 12वीं पास / स्नातक (पद अनुसार)",
     lastDate: "ऑनलाइन आवेदन चालू (अंतिम तिथि से पहले भरें)",
-    fees: "Gen: Rs. 600 | OBC / SC / ST / EWS: Rs. 400",
+    fees: "Gen: ₹600 | OBC / SC / ST / EWS: ₹400",
   },
   {
     title: "केंद्र सरकार भर्ती (SSC / रेलवे / बैंक / आर्मी अग्निवीर)",
     qualification: "10वीं / 12वीं / ITI पास",
     lastDate: "आवेदन प्रक्रिया सक्रिय",
-    fees: "Gen/OBC: Rs. 100 | SC/ST/महिला: Rs. 0 (निःशुल्क)",
+    fees: "Gen/OBC: ₹100 | SC/ST/महिला: ₹0 (निःशुल्क)",
   },
   {
-    title: "SSO वन टाइम रजिस्ट्रेशन (OTR) व फॉर्म सुधार",
-    qualification: "सभी राजस्थान भर्तियों के लिए अनिवार्य",
+    title: "SSO वन टाइम रजिस्ट्रेशन (OTR) व फॉर्म करेक्शन",
+    qualification: "सभी राजस्थान सरकारी भर्तियों के लिए अनिवार्य",
     lastDate: "रोज़ाना उपलब्ध (STAR E-MITRA पर)",
     fees: "एक बार OTR फीस के बाद सभी फॉर्म निःशुल्क",
   },
 ];
 
 // ============================================================================
-// 2. VISUAL BANNER ENGINE (100% Clean ASCII - Zero '?' Broken Characters)
+// 3. STUDIO-GRADE VISUAL BANNER ENGINE (Gradients + Glow + Golden Star Emblem)
 // ============================================================================
-const BANNERS_DIR = path.join(__dirname, "banners_v3");
-if (!fs.existsSync(BANNERS_DIR)) {
-  fs.mkdirSync(BANNERS_DIR, { recursive: true });
-}
-app.use("/banners", express.static(BANNERS_DIR));
+const CUSTOM_BANNERS_DIR = path.join(__dirname, "banners");
+const GENERATED_BANNERS_DIR = path.join(__dirname, "banners_v4");
 
+if (!fs.existsSync(GENERATED_BANNERS_DIR)) {
+  fs.mkdirSync(GENERATED_BANNERS_DIR, { recursive: true });
+}
+
+// 12 Custom-Designed Studio Color Themes (100% Pure ASCII -> Zero '?' Errors)
 const BANNER_THEMES = {
   welcome: {
-    bg: "#091526",
-    cardBg: "#0F2342",
-    accent: "#F59E0B",
-    badge: "24x7 OFFICIAL DIGITAL HELPDESK  |  KISHANGARH",
-    title: "STAR E-MITRA & CSC",
+    bg1: [7, 18, 38],
+    bg2: [16, 46, 92],
+    accent: [245, 180, 35],
+    badge: "24x7 OFFICIAL DIGITAL HELPDESK",
+    title1: "STAR E-MITRA",
+    title2: "& CSC CENTER",
     subtitle: "Govt Jobs  |  Certificates  |  Jan Aadhaar  |  Banking",
+    chips: ["INSTANT AI HELP", "100% VERIFIED", "KISHANGARH"],
   },
   jobs: {
-    bg: "#17133B",
-    cardBg: "#231D59",
-    accent: "#F97316",
-    badge: "LIVE RECRUITMENT & EXAM PORTAL",
-    title: "SARKARI NAUKRI ALERTS",
-    subtitle: "Latest Vacancy  |  Last Date  |  Fees  |  SSO OTR",
+    bg1: [24, 15, 58],
+    bg2: [65, 24, 108],
+    accent: [255, 122, 24],
+    badge: "LIVE VACANCY & EXAM PORTAL",
+    title1: "SARKARI NAUKRI",
+    title2: "& EXAM ALERTS",
+    subtitle: "Latest Bharti  |  Last Date  |  Admit Card  |  Results",
+    chips: ["SSO OTR READY", "FAST APPLY", "LIVE UPDATES"],
   },
   birth: {
-    bg: "#052E22",
-    cardBg: "#094735",
-    accent: "#10B981",
-    badge: "NAGAR PARISHAD & GRAM PANCHAYAT SEVA",
-    title: "BIRTH & DEATH CERTIFICATE",
+    bg1: [5, 42, 34],
+    bg2: [12, 92, 70],
+    accent: [52, 211, 153],
+    badge: "NAGAR PARISHAD & PANCHAYAT SEVA",
+    title1: "BIRTH & DEATH",
+    title2: "CERTIFICATE",
     subtitle: "New Registration  |  Name Correction  |  Online Copy",
+    chips: ["PEHCHAN PORTAL", "NAME UPDATE", "FAST PROCESS"],
   },
   marriage: {
-    bg: "#3B0D26",
-    cardBg: "#571439",
-    accent: "#F43F5E",
+    bg1: [62, 12, 36],
+    bg2: [120, 22, 66],
+    accent: [251, 113, 133],
     badge: "OFFICIAL MARRIAGE REGISTRATION DESK",
-    title: "MARRIAGE CERTIFICATE",
-    subtitle: "Pehchan Portal Apply  |  Document Check  |  Fast Process",
+    title1: "MARRIAGE",
+    title2: "CERTIFICATE",
+    subtitle: "Legal Registration  |  Document Check  |  Fast Approval",
+    chips: ["PEHCHAN PORTAL", "WITNESS GUIDE", "7-15 DAYS"],
   },
   caste: {
-    bg: "#102347",
-    cardBg: "#18356B",
-    accent: "#38BDF8",
+    bg1: [12, 30, 68],
+    bg2: [24, 68, 138],
+    accent: [56, 189, 248],
     badge: "RAJASTHAN REVENUE DEPARTMENT SEVA",
-    title: "CASTE & EWS CERTIFICATE",
+    title1: "CASTE & EWS",
+    title2: "CERTIFICATE",
     subtitle: "OBC  |  SC  |  ST  |  MBC  |  State & Central Format",
+    chips: ["STATE FORMAT", "CENTRAL FORMAT", "FAST VERIFY"],
   },
   income_domicile: {
-    bg: "#0C2D48",
-    cardBg: "#144269",
-    accent: "#2DD4BF",
+    bg1: [10, 42, 64],
+    bg2: [18, 90, 118],
+    accent: [45, 212, 191],
     badge: "E-MITRA CITIZEN VERIFICATION SEVA",
-    title: "AAY & MOOL NIWAS",
+    title1: "AAY & MOOL",
+    title2: "NIWAS PRAMAN",
     subtitle: "Income Certificate (1 & 4 Page)  |  Bonafide Domicile",
+    chips: ["BONAFIDE", "INCOME 1 & 4 PG", "NOTARY HELP"],
   },
   cards: {
-    bg: "#26184D",
-    cardBg: "#37236E",
-    accent: "#FACC15",
-    badge: "DIGITAL IDENTITY & INSTANT PVC STUDIO",
-    title: "JAN AADHAAR & PAN CARD",
-    subtitle: "New Card  |  Correction  |  5-Min HD PVC Card Print",
+    bg1: [36, 20, 78],
+    bg2: [74, 38, 145],
+    accent: [250, 204, 21],
+    badge: "DIGITAL IDENTITY & HD PVC STUDIO",
+    title1: "JAN AADHAAR",
+    title2: "& PAN CARD",
+    subtitle: "New Card  |  Correction  |  5-Min HD PVC Plastic Print",
+    chips: ["2-3 DAY E-PAN", "JAN AADHAAR KYC", "HD PVC PRINT"],
   },
   passport_dl: {
-    bg: "#0D2137",
-    cardBg: "#153252",
-    accent: "#22D3EE",
+    bg1: [11, 28, 52],
+    bg2: [22, 62, 102],
+    accent: [34, 211, 238],
     badge: "PASSPORT SEVA & RTO (RJ-42) DESK",
-    title: "PASSPORT & LICENCE",
-    subtitle: "Fresh Passport  |  Renewal  |  Learning & Driving DL",
+    title1: "PASSPORT &",
+    title2: "DRIVING DL",
+    subtitle: "Fresh Passport  |  Renewal  |  Learning & Driving Licence",
+    chips: ["ONLINE SLOT", "HOME LL TEST", "RTO RJ-42"],
   },
   schemes: {
-    bg: "#33144D",
-    cardBg: "#491E6E",
-    accent: "#E879F9",
+    bg1: [48, 16, 76],
+    bg2: [96, 30, 138],
+    accent: [232, 121, 249],
     badge: "RAJASTHAN JAN-KALYAN YOJANA KENDRA",
-    title: "PENSION & AYUSHMAN",
-    subtitle: "Vridhjan Pension  |  e-KYC  |  Scholarship  |  Ayushman",
+    title1: "PENSION &",
+    title2: "AYUSHMAN CARD",
+    subtitle: "Vridhjan Pension  |  Biometric e-KYC  |  Scholarship",
+    chips: ["PENSION KYC", "AYUSHMAN PVC", "SCHOLARSHIP"],
   },
   banking: {
-    bg: "#0B331E",
-    cardBg: "#114D2D",
-    accent: "#4ADE80",
+    bg1: [8, 46, 26],
+    bg2: [18, 96, 52],
+    accent: [74, 222, 128],
     badge: "BANK OF BARODA BC & AEPS MINI BANK",
-    title: "BANKING & BILL PAY",
+    title1: "BANKING &",
+    title2: "BILL PAYMENT",
     subtitle: "Aadhaar Cash Withdrawal  |  Money Transfer  |  Bills",
+    chips: ["AEPS CASH OUT", "MONEY TRANSFER", "BIJLI / PANI"],
   },
   csc: {
-    bg: "#3D1C0A",
-    cardBg: "#592A10",
-    accent: "#FBBF24",
+    bg1: [64, 26, 10],
+    bg2: [122, 52, 18],
+    accent: [251, 191, 36],
     badge: "AUTHORIZED CSC ACADEMY CENTER",
-    title: "RS-CIT & COMPUTER",
-    subtitle: "RS-CIT  |  Tally Prime GST  |  Basic Computer Course",
+    title1: "RS-CIT &",
+    title2: "COMPUTER LAB",
+    subtitle: "RS-CIT  |  Tally Prime GST  |  MS Office & Typing",
+    chips: ["GOVT CERTIFIED", "NEW BATCH OPEN", "PRACTICAL LAB"],
   },
   contact: {
-    bg: "#0A192F",
-    cardBg: "#122B4F",
-    accent: "#F59E0B",
-    badge: "MADANGANJ  |  KISHANGARH (AJMER)",
-    title: "STAR E-MITRA LOCATION",
-    subtitle: "Open: 9:00 AM to 8:00 PM  |  Call: 7849940660",
+    bg1: [9, 24, 48],
+    bg2: [22, 54, 98],
+    accent: [245, 180, 35],
+    badge: "NEAR BADE GANESH MANDIR  |  KRISHNAPURI",
+    title1: "STAR E-MITRA",
+    title2: "SHOP LOCATION",
+    subtitle: "Open Daily: 9:00 AM - 8:00 PM  |  Call: 7849940660",
+    chips: ["LIVE MAP PIN", "HRGQ+XGW", "DIRECT CALL"],
   },
 };
 
-/**
- * Generates clean, high-contrast studio PNG banners on server startup.
- * Note: Only ASCII characters are printed via Jimp bitmap fonts to avoid '?' glyphs.
- */
-async function generateStudioBanners() {
-  try {
-    const fontTitle = await Jimp.loadFont(Jimp.FONT_SANS_64_WHITE);
-    const fontSub = await Jimp.loadFont(Jimp.FONT_SANS_32_WHITE);
-    const fontBadge = await Jimp.loadFont(Jimp.FONT_SANS_16_WHITE);
+// Cached bitmap fonts for super-fast banner rendering
+let cachedFonts = null;
+async function getFonts() {
+  if (!cachedFonts) {
+    const [white64, black64, white32, black32, white16, black16] =
+      await Promise.all([
+        Jimp.loadFont(Jimp.FONT_SANS_64_WHITE),
+        Jimp.loadFont(Jimp.FONT_SANS_64_BLACK),
+        Jimp.loadFont(Jimp.FONT_SANS_32_WHITE),
+        Jimp.loadFont(Jimp.FONT_SANS_32_BLACK),
+        Jimp.loadFont(Jimp.FONT_SANS_16_WHITE),
+        Jimp.loadFont(Jimp.FONT_SANS_16_BLACK),
+      ]);
+    cachedFonts = { white64, black64, white32, black32, white16, black16 };
+  }
+  return cachedFonts;
+}
 
-    for (const [key, theme] of Object.entries(BANNER_THEMES)) {
-      const outPath = path.join(BANNERS_DIR, `${key}.png`);
-      if (fs.existsSync(outPath)) continue;
+// Helper: Check if point (px, py) lies inside a 5-point star polygon
+function isPointInStar(px, py, cx, cy, outerR, innerR) {
+  const points = [];
+  for (let i = 0; i < 10; i++) {
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    const r = i % 2 === 0 ? outerR : innerR;
+    points.push([cx + Math.cos(angle) * r, cy + Math.sin(angle) * r]);
+  }
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i];
+    const [xj, yj] = points[j];
+    const intersect =
+      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
 
-      // 1200x628 WhatsApp Header Optimal Aspect Ratio
-      const canvas = new Jimp(1200, 628, theme.bg);
+// Helper: Draw a filled rounded rectangle with optional border
+function drawRoundedRect(img, x, y, w, h, radius, fillRgb, fillAlpha, borderRgb) {
+  const xEnd = Math.min(img.bitmap.width - 1, x + w);
+  const yEnd = Math.min(img.bitmap.height - 1, y + h);
+  const data = img.bitmap.data;
+  const width = img.bitmap.width;
 
-      // Outer top & bottom accent bars
-      const topBar = new Jimp(1200, 14, theme.accent);
-      canvas.composite(topBar, 0, 0);
-      canvas.composite(topBar, 0, 614);
+  for (let py = Math.max(0, y); py <= yEnd; py++) {
+    for (let px = Math.max(0, x); px <= xEnd; px++) {
+      // Corner radius distance check
+      let dx = 0;
+      let dy = 0;
+      if (px < x + radius) dx = x + radius - px;
+      else if (px > x + w - radius) dx = px - (x + w - radius);
+      if (py < y + radius) dy = y + radius - py;
+      else if (py > y + h - radius) dy = py - (y + h - radius);
 
-      // Inner elevated card frame
-      const cardFrame = new Jimp(1100, 500, theme.cardBg);
-      canvas.composite(cardFrame, 50, 64);
+      const distSq = dx * dx + dy * dy;
+      if (distSq > radius * radius) continue;
 
-      // Left vertical accent pillar inside card
-      const leftPillar = new Jimp(14, 500, theme.accent);
-      canvas.composite(leftPillar, 50, 64);
+      const idx = (py * width + px) << 2;
+      const isBorder =
+        borderRgb &&
+        (distSq > (radius - 2) * (radius - 2) ||
+          px <= x + 1 ||
+          px >= x + w - 1 ||
+          py <= y + 1 ||
+          py >= y + h - 1);
 
-      // Subtle divider line above footer
-      const divider = new Jimp(1000, 3, theme.accent);
-      canvas.composite(divider, 100, 465);
-
-      // Clean ASCII Typography
-      canvas.print(fontBadge, 100, 105, theme.badge);
-      canvas.print(fontTitle, 100, 185, theme.title);
-      canvas.print(fontSub, 100, 315, theme.subtitle);
-      canvas.print(
-        fontBadge,
-        100,
-        500,
-        "STAR E-MITRA & CSC CENTER   |   KRISHNAPURI, KISHANGARH   |   HELPLINE: 7849940660"
-      );
-
-      await canvas.writeAsync(outPath);
+      if (isBorder) {
+        data[idx] = borderRgb[0];
+        data[idx + 1] = borderRgb[1];
+        data[idx + 2] = borderRgb[2];
+        data[idx + 3] = 255;
+      } else {
+        const a = fillAlpha;
+        data[idx] = Math.round(data[idx] * (1 - a) + fillRgb[0] * a);
+        data[idx + 1] = Math.round(data[idx + 1] * (1 - a) + fillRgb[1] * a);
+        data[idx + 2] = Math.round(data[idx + 2] * (1 - a) + fillRgb[2] * a);
+        data[idx + 3] = 255;
+      }
     }
-    console.log("Studio v3 banners ready.");
-  } catch (err) {
-    console.error("Banner generation error:", err.message);
   }
 }
 
+/**
+ * Generates a single studio-quality 1200x628 PNG banner with:
+ * - Diagonal gradient background + Ambient radial glow
+ * - Subtle geometric dot pattern + Golden/Accent 5-Point Star Seal Emblem
+ * - Category Pill Badge + 3D Drop-Shadow Headlines + Feature Chips + Footer Strip
+ */
+async function generateSingleBanner(key) {
+  const theme = BANNER_THEMES[key] || BANNER_THEMES.welcome;
+  const outPath = path.join(GENERATED_BANNERS_DIR, `${key}.png`);
+  if (fs.existsSync(outPath)) return outPath;
+
+  const W = 1200;
+  const H = 628;
+  const img = new Jimp(W, H, 0x091526ff);
+  const data = img.bitmap.data;
+
+  const [r1, g1, b1] = theme.bg1;
+  const [r2, g2, b2] = theme.bg2;
+  const [ar, ag, ab] = theme.accent;
+
+  // Emblem center on right side
+  const ex = 985;
+  const ey = 265;
+
+  // 1. Render Diagonal Gradient + Ambient Radial Spotlight + Star Emblem Seal
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = (y * W + x) << 2;
+
+      // Smooth diagonal gradient factor
+      const t = (x * 0.65 + y * 0.35) / (W * 0.65 + H * 0.35);
+      let r = r1 + (r2 - r1) * t;
+      let g = g1 + (g2 - g1) * t;
+      let b = b1 + (b2 - b1) * t;
+
+      // Ambient radial glow behind right emblem
+      const dx = x - ex;
+      const dy = y - ey;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 380) {
+        const glow = Math.pow(1 - dist / 380, 2.2) * 0.42;
+        r = r * (1 - glow) + ar * glow;
+        g = g * (1 - glow) + ag * glow;
+        b = b * (1 - glow) + ab * glow;
+      }
+
+      // Subtle decorative dot grid in top-right / left-bottom background
+      if (x % 32 === 0 && y % 32 === 0 && x > 740 && y < 520) {
+        r = Math.min(255, r + 28);
+        g = Math.min(255, g + 28);
+        b = Math.min(255, b + 28);
+      }
+
+      // Circular Seal Emblem Rings on Right Side
+      if (dist >= 134 && dist <= 142) {
+        r = ar;
+        g = ag;
+        b = ab;
+      } else if (dist >= 116 && dist <= 120) {
+        r = Math.min(255, ar * 0.8 + 50);
+        g = Math.min(255, ag * 0.8 + 50);
+        b = Math.min(255, ab * 0.8 + 50);
+      } else if (dist < 116) {
+        // Dark medallion disc behind the star
+        r = r1 * 0.85;
+        g = g1 * 0.85;
+        b = b1 * 0.85;
+        if (isPointInStar(x, y, ex, ey, 78, 33)) {
+          // Metallic vertical sheen on the 5-point star
+          const sheen = 0.85 + 0.35 * ((ey - y + 78) / 156);
+          r = Math.min(255, ar * sheen);
+          g = Math.min(255, ag * sheen);
+          b = Math.min(255, ab * sheen);
+        }
+      }
+
+      // Top sleek accent strip (8px)
+      if (y < 8) {
+        r = ar;
+        g = ag;
+        b = ab;
+      }
+
+      // Bottom footer ribbon (y >= 546)
+      if (y >= 546 && y <= 549) {
+        r = ar;
+        g = ag;
+        b = ab;
+      } else if (y > 549) {
+        r = Math.round(r1 * 0.55);
+        g = Math.round(g1 * 0.55);
+        b = Math.round(b1 * 0.55);
+      }
+
+      data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      data[idx + 3] = 255;
+    }
+  }
+
+  // 2. Left Vertical Accent Pillar Bar
+  drawRoundedRect(img, 42, 62, 10, 442, 5, theme.accent, 1.0, null);
+
+  // 3. Top Category Pill Badge
+  drawRoundedRect(img, 76, 66, 490, 42, 20, theme.accent, 0.95, null);
+
+  // 4. Feature Highlight Chips (3 Sleek Glass Pills above Footer)
+  const chipPositions = [76, 330, 584];
+  chipPositions.forEach((cx) => {
+    drawRoundedRect(img, cx, 442, 232, 46, 14, [255, 255, 255], 0.1, theme.accent);
+  });
+
+  // 5. Crisp Typography with Subtle Drop Shadows
+  const fonts = await getFonts();
+
+  // Badge label (Dark text on bright accent pill)
+  img.print(fonts.black16, 98, 79, theme.badge);
+
+  // Main Headline Line 1 & Line 2 (Shadow + White)
+  img.print(fonts.black64, 79, 139, theme.title1);
+  img.print(fonts.white64, 76, 136, theme.title1);
+
+  img.print(fonts.black64, 79, 211, theme.title2);
+  img.print(fonts.white64, 76, 208, theme.title2);
+
+  // Accent Underline under Headline
+  drawRoundedRect(img, 76, 294, 240, 6, 3, theme.accent, 1.0, null);
+
+  // Subtitle (Shadow + White)
+  img.print(fonts.black32, 78, 326, theme.subtitle);
+  img.print(fonts.white32, 76, 324, theme.subtitle);
+
+  // Feature Chips Text
+  theme.chips.forEach((chipText, idx) => {
+    const cx = chipPositions[idx];
+    img.print(fonts.white16, cx + 22, 457, chipText);
+  });
+
+  // Right Emblem Label underneath the Star Ring
+  img.print(fonts.white16, 886, 426, "AUTHORIZED CENTER");
+
+  // Footer Strip Text
+  img.print(
+    fonts.white16,
+    76,
+    578,
+    "STAR E-MITRA & CSC CENTER   |   NEAR BADE GANESH MANDIR, KISHANGARH   |   CALL: 7849940660"
+  );
+
+  await img.writeAsync(outPath);
+  return outPath;
+}
+
+// Background pre-generation after server binds port
+async function preGenerateAllBanners() {
+  try {
+    for (const key of Object.keys(BANNER_THEMES)) {
+      await generateSingleBanner(key);
+    }
+    console.log("All 12 Studio v4 banners are ready!");
+  } catch (err) {
+    console.error("Background banner generation warning:", err.message);
+  }
+}
+
+// Serve Custom Owner Posters First, Otherwise Studio v4 Auto-Generated PNGs
+app.get("/banners/:filename", async (req, res) => {
+  try {
+    const safeName = path.basename(req.params.filename);
+    const customPath = path.join(CUSTOM_BANNERS_DIR, safeName);
+    if (fs.existsSync(customPath)) {
+      return res.sendFile(customPath);
+    }
+
+    const key = safeName.replace(/\.png$/i, "");
+    const targetKey = BANNER_THEMES[key] ? key : "welcome";
+    const generatedPath = await generateSingleBanner(targetKey);
+    return res.sendFile(generatedPath);
+  } catch (err) {
+    console.error("Banner serve error:", err.message);
+    return res.sendStatus(500);
+  }
+});
+
 // ============================================================================
-// 3. TOPIC-SPECIFIC SERVICE CARDS (Crisp, Focused & Customer-Friendly)
+// 4. TOPIC-SPECIFIC SERVICE CARDS (Crisp, Verified & With Growth Suggestions)
 // ============================================================================
 function buildJobsCardBody() {
   const list = LATEST_JOBS.map(
@@ -226,7 +503,7 @@ function buildJobsCardBody() {
       `*${idx + 1}. ${job.title}*\n` +
       `   🎓 *योग्यता:* ${job.qualification}\n` +
       `   📅 *अंतिम तिथि:* ${job.lastDate}\n` +
-      `   💳 *आवेदन शुल्क:* ${job.fees}`
+      `   💳 *शुल्क:* ${job.fees}`
   ).join("\n\n");
 
   return (
@@ -234,9 +511,7 @@ function buildJobsCardBody() {
     `━━━━━━━━━━━━━━━━━━━━\n` +
     `${list}\n` +
     `━━━━━━━━━━━━━━━━━━━━\n` +
-    `📋 *फॉर्म भरने हेतु दस्तावेज़:*\n` +
-    `• SSO ID, आधार कार्ड, जन आधार, 10वीं/12वीं मार्कशीट, फोटो व साइन।\n\n` +
-    `👇 _नीचे बटन दबाकर अपना फॉर्म घर बैठे बुक करें या सभी सेवाएँ देखें:_`
+    `💡 *स्पेशल AI फीचर:* किसी भी खास भर्ती का नाम लिखकर पूछें _(जैसे: "REET भर्ती कब आएगी?" या "SSC Admit Card")_ — हम तुरंत *Live Google Search* से सही तारीख व फीस बताएंगे!`
   );
 }
 
@@ -251,12 +526,11 @@ const SERVICE_DATA = {
       `• अस्पताल का डिस्चार्ज कार्ड / जन्म पर्ची\n` +
       `• माता-पिता दोनों के आधार कार्ड व जन आधार कार्ड\n` +
       `• माता-पिता का विवाह प्रमाण पत्र / राशन कार्ड\n\n` +
-      `⚠️ *महत्वपूर्ण नियम:*\n` +
-      `• *21 दिन के भीतर:* सामान्य प्रक्रिया से तुरंत बनता है।\n` +
-      `• *1 वर्ष से अधिक पुराना:* शपथ पत्र (Affidavit) व स्कूल/आंगनवाड़ी रिकॉर्ड अनिवार्य।\n\n` +
-      `⏱️ *अनुमानित समय:* 7 से 15 कार्यदिवस (नगर परिषद / पंचायत)`,
+      `⚠️ *नियम:* 21 दिन में सामान्य प्रक्रिया; 1 वर्ष से पुराने जन्म पर शपथ पत्र व स्कूल/आंगनवाड़ी रिकॉर्ड अनिवार्य।\n` +
+      `⏱️ *समय:* 7 से 15 कार्यदिवस (नगर परिषद / पंचायत)\n\n` +
+      `💡 *उपयोगी सुझाव:* प्रमाण पत्र बनते ही बच्चे का नाम *जन आधार* में जुड़वाएं व *बाल आधार* बनवाएं।`,
     buttons: [
-      { type: "reply", reply: { id: "apply_birth", title: "📤 डॉक्यूमेंट भेजें" } },
+      { type: "reply", reply: { id: "apply_birth", title: "📤 आवेदन करें" } },
       { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
       { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
     ],
@@ -273,9 +547,10 @@ const SERVICE_DATA = {
       `• शादी का निमंत्रण कार्ड (Wedding Card)\n` +
       `• वर-वधू की 2 संयुक्त पासपोर्ट फोटो + शादी की 1 फोटो\n` +
       `• 2 गवाहों (Witness) के आधार कार्ड व 1-1 फोटो\n\n` +
-      `⏱️ *अनुमानित समय:* 7 से 15 कार्यदिवस (Pehchan Portal)`,
+      `⏱️ *समय:* 7 से 15 कार्यदिवस (Pehchan Portal)\n` +
+      `💡 *सुझाव:* सर्टिफिकेट के बाद पत्नी का नाम *जन आधार* व *आधार पता* अपडेट करवाना भी हमारे यहाँ उपलब्ध है।`,
     buttons: [
-      { type: "reply", reply: { id: "apply_marriage", title: "📤 डॉक्यूमेंट भेजें" } },
+      { type: "reply", reply: { id: "apply_marriage", title: "📤 आवेदन करें" } },
       { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
       { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
     ],
@@ -287,15 +562,15 @@ const SERVICE_DATA = {
       `🏛️ *जाति प्रमाण पत्र (OBC / SC / ST / MBC / EWS)*\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `✅ *आवश्यक दस्तावेज़:*\n` +
-      `• आवेदक का आधार कार्ड व जन आधार कार्ड (मोबाइल लिंक हो)\n` +
-      `• 2 पासपोर्ट साइज़ रंगीन फोटो व राशन कार्ड / वोटर ID\n` +
+      `• आवेदक का आधार व जन आधार कार्ड (मोबाइल लिंक हो)\n` +
+      `• 2 पासपोर्ट रंगीन फोटो व राशन कार्ड / वोटर ID\n` +
       `• 10वीं की मार्कशीट या स्कूल प्रमाण पत्र\n` +
       `• *पिता का जाति प्रमाण पत्र* / ज़मीन की जमाबंदी / पुराना रिकॉर्ड\n` +
       `• 2 राजपत्रित अधिकारियों (Gazetted Officer) के हस्ताक्षर वाला फॉर्म\n\n` +
       `📌 *नोट:* राज्य (State) व केंद्र (Central) दोनों फॉर्मेट उपलब्ध हैं।\n` +
       `⏱️ *समय:* लगभग 5 से 10 कार्यदिवस`,
     buttons: [
-      { type: "reply", reply: { id: "apply_caste", title: "📤 डॉक्यूमेंट भेजें" } },
+      { type: "reply", reply: { id: "apply_caste", title: "📤 आवेदन करें" } },
       { type: "reply", reply: { id: "income_domicile", title: "📄 आय/मूल निवास" } },
       { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
     ],
@@ -306,16 +581,14 @@ const SERVICE_DATA = {
     body:
       `📄 *आय (Income) व मूल निवास (Bonafide) प्रमाण पत्र*\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🏠 *1. मूल निवास प्रमाण पत्र के दस्तावेज़:*\n` +
-      `• आधार कार्ड, जन आधार कार्ड व 2 पासपोर्ट फोटो\n` +
-      `• 10 वर्ष पुराना निवास प्रमाण (राशन कार्ड / वोटर ID / बिजली बिल / मार्कशीट)\n` +
+      `🏠 *1. मूल निवास प्रमाण पत्र:*\n` +
+      `• आधार, जन आधार, 2 फोटो व 10 वर्ष पुराना निवास प्रमाण (राशन कार्ड / वोटर ID / बिजली बिल / मार्कशीट)\n` +
       `• 2 राजपत्रित अधिकारियों के हस्ताक्षर वाला फॉर्म\n\n` +
       `💵 *2. आय प्रमाण पत्र (1 पेज व 4 पेज फॉर्मेट):*\n` +
-      `• परिवार के मुखिया का आधार, जन आधार व फोटो\n` +
-      `• 2 गवाहों के हस्ताक्षर व नोटरी सत्यापन (दुकान पर उपलब्ध)\n\n` +
-      `⏱️ *मूल निवास समय:* 5-10 दिन | *आय प्रमाण:* 1-2 दिन`,
+      `• मुखिया का आधार, जन आधार, फोटो व 2 गवाहों के साइन (नोटरी सुविधा दुकान पर उपलब्ध)\n\n` +
+      `⏱️ *मूल निवास:* 5-10 दिन | *आय प्रमाण:* 1-2 दिन`,
     buttons: [
-      { type: "reply", reply: { id: "apply_income", title: "📤 डॉक्यूमेंट भेजें" } },
+      { type: "reply", reply: { id: "apply_income", title: "📤 आवेदन करें" } },
       { type: "reply", reply: { id: "caste", title: "🏛️ जाति प्रमाण" } },
       { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
     ],
@@ -329,12 +602,11 @@ const SERVICE_DATA = {
       `💳 *1. पैन कार्ड (नया / सुधार / खोया हुआ):*\n` +
       `• आधार कार्ड + 2 फोटो (मोबाइल लिंक हो तो *2-3 दिन में E-PAN*)\n\n` +
       `👨‍👩‍👧‍👦 *2. जन आधार कार्ड (नया / नाम जोड़ना / e-KYC):*\n` +
-      `• सभी सदस्यों के आधार कार्ड, जन्म प्रमाण व बैंक पासबुक\n\n` +
+      `• सभी सदस्यों के आधार, जन्म प्रमाण व बैंक पासबुक\n\n` +
       `🖨️ *3. HD PVC प्लास्टिक कार्ड प्रिंट (ATM जैसा):*\n` +
-      `• आधार, पैन, वोटर ID, आयुष्मान, RC व श्रमिक कार्ड\n` +
-      `• _दुकान पर मात्र 5 मिनट में तुरंत प्रिंट प्राप्त करें!_`,
+      `• आधार, पैन, वोटर ID, आयुष्मान, RC व श्रमिक कार्ड — *मात्र 5 मिनट में!*`,
     buttons: [
-      { type: "reply", reply: { id: "apply_cards", title: "📤 डॉक्यूमेंट भेजें" } },
+      { type: "reply", reply: { id: "apply_cards", title: "📤 आवेदन करें" } },
       { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
       { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
     ],
@@ -347,12 +619,12 @@ const SERVICE_DATA = {
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `✈️ *1. पासपोर्ट सेवा (नया / रिन्यूअल / पुलिस क्लियरेंस):*\n` +
       `• आधार कार्ड + पैन कार्ड + 10वीं की मार्कशीट (ECNR हेतु)\n` +
-      `• जन्म प्रमाण पत्र (यदि 10वीं पास नहीं हैं)\n\n` +
+      `• जन्म प्रमाण पत्र (यदि 10वीं मार्कशीट उपलब्ध न हो)\n\n` +
       `🚗 *2. लर्निंग व पक्का ड्राइविंग लाइसेंस (Bike / Car):*\n` +
       `• आधार कार्ड (आयु 18+ वर्ष), मोबाइल नंबर व 10वीं मार्कशीट\n` +
       `• _घर बैठे ऑनलाइन लर्निंग टेस्ट की सुविधा उपलब्ध है_`,
     buttons: [
-      { type: "reply", reply: { id: "apply_passport", title: "📤 डॉक्यूमेंट भेजें" } },
+      { type: "reply", reply: { id: "apply_passport", title: "📤 आवेदन करें" } },
       { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
       { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
     ],
@@ -366,11 +638,11 @@ const SERVICE_DATA = {
       `💰 *1. वृद्धावस्था / विधवा / दिव्यांग पेंशन:*\n` +
       `• आधार, जन आधार, बैंक पासबुक व वार्षिक अंगूठा सत्यापन (e-KYC)\n\n` +
       `🏥 *2. आयुष्मान भारत / मुख्यमंत्री आयुष्मान कार्ड:*\n` +
-      `• जन आधार कार्ड व आधार से लिंक मोबाइल नंबर\n\n` +
+      `• जन आधार कार्ड व आधार से लिंक मोबाइल नंबर (+ तुरंत PVC प्रिंट)\n\n` +
       `🎓 *3. उत्तर मैट्रिक छात्रवृत्ति (Scholarship):*\n` +
-      `• जन आधार, आय प्रमाण, पिछली मार्कशीट व कॉलेज फीस रसीद`,
+      `• जन आधार, आय प्रमाण, पिछली मार्कशीट व फीस रसीद`,
     buttons: [
-      { type: "reply", reply: { id: "apply_schemes", title: "📤 डॉक्यूमेंट भेजें" } },
+      { type: "reply", reply: { id: "apply_schemes", title: "📤 आवेदन करें" } },
       { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
       { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
     ],
@@ -411,13 +683,14 @@ const SERVICE_DATA = {
     label: "दुकान पता, समय व संपर्क",
     banner: "contact.png",
     body:
-      `📍 *STAR E-MITRA & CSC CENTER — संपर्क विवरण*\n` +
+      `📍 *${SHOP_NAME} — पता व संपर्क*\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🏪 *पता:* बड़े गणेश मंदिर वाली गली, कृष्णपुरी, मदनगंज, किशनगढ़ (अजमेर)\n` +
+      `🏪 *पता:* ${SHOP_ADDRESS}\n` +
+      `🧭 *Google Plus Code:* ${SHOP_PLUS_CODE}\n` +
       `⏰ *समय:* सुबह 9:00 बजे से रात 8:00 बजे तक\n` +
       `📞 *सीधी बात / WhatsApp:* *+91 78499-40660*\n` +
-      `🌐 *वेबसाइट:* https://shekh-firoz.netlify.app/\n\n` +
-      `👇 _नीचे गूगल मैप लोकेशन और Contact Card भेजा गया है, 1 टैप में नंबर सेव करें:_`,
+      `🗺️ *Google Maps:* ${SHOP_MAPS_URL}\n\n` +
+      `👇 _नीचे लाइव गूगल मैप पिन और Contact Card भेजा गया है, 1 टैप में रास्ता देखें:_`,
     buttons: [
       { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
       { type: "reply", reply: { id: "jobs", title: "🔥 सरकारी नौकरी" } },
@@ -427,26 +700,28 @@ const SERVICE_DATA = {
 };
 
 // ============================================================================
-// 4. WHATSAPP CLOUD API MESSAGING HELPERS
+// 5. WHATSAPP CLOUD API HELPERS
 // ============================================================================
 async function callMetaMessagesAPI(payload) {
-  const url = `https://graph.facebook.com/v22.0/${PHONE_NUMBER_ID}/messages`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${WHATSAPP_TOKEN}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    console.error("Meta API Error:", await res.text());
+  try {
+    const url = `https://graph.facebook.com/v22.0/${PHONE_NUMBER_ID}/messages`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${WHATSAPP_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      console.error("Meta API Error:", await res.text());
+    }
+  } catch (err) {
+    console.error("Meta Fetch Error:", err.message);
   }
 }
 
-/**
- * Marks message as read (Blue Ticks) & shows native WhatsApp "Typing..." bubble
- */
+// Instant Blue Ticks + Native WhatsApp "Typing..." Indicator
 async function sendReadAndTyping(messageId) {
   if (!messageId) return;
   await callMetaMessagesAPI({
@@ -457,9 +732,23 @@ async function sendReadAndTyping(messageId) {
   });
 }
 
-/**
- * Sends a rich Visual Banner Card with up to 3 quick-reply buttons
- */
+// Safely trim text to fit WhatsApp's 1024-char limit without breaking bold markdown
+function safeWhatsAppBody(text, maxLen = 1000) {
+  if (!text) return "";
+  let clean = text.trim();
+  if (clean.length <= maxLen) return clean;
+  clean = clean.slice(0, maxLen - 3);
+  const lastNewline = clean.lastIndexOf("\n");
+  if (lastNewline > maxLen * 0.7) {
+    clean = clean.slice(0, lastNewline);
+  }
+  // Balance unclosed '*' if truncated mid-bold
+  const starCount = (clean.match(/\*/g) || []).length;
+  if (starCount % 2 !== 0) clean += "*";
+  return clean + "...";
+}
+
+// Send Rich Studio Visual Banner Card + Quick Reply Buttons
 async function sendVisualBannerCard(to, bannerFile, bodyText, buttons) {
   await callMetaMessagesAPI({
     messaging_product: "whatsapp",
@@ -471,16 +760,14 @@ async function sendVisualBannerCard(to, bannerFile, bodyText, buttons) {
         type: "image",
         image: { link: `${BASE_URL}/banners/${bannerFile}` },
       },
-      body: { text: bodyText.slice(0, 1020) },
+      body: { text: safeWhatsAppBody(bodyText, 1000) },
       footer: { text: `STAR E-MITRA • किशनगढ़ • 📞 ${SHOP_PHONE_DISPLAY}` },
       action: { buttons },
     },
   });
 }
 
-/**
- * Sends the Categorized 10-Service Interactive List Menu
- */
+// Send Categorized 10-Service Interactive List Menu
 async function sendFullServiceMenu(to, customerName) {
   const greeting = customerName ? `*${customerName} जी*, ` : "";
   await callMetaMessagesAPI({
@@ -492,8 +779,8 @@ async function sendFullServiceMenu(to, customerName) {
       header: { type: "text", text: "⭐ STAR E-MITRA • डिजिटल मेनू" },
       body: {
         text:
-          `🙏 नमस्ते ${greeting}नीचे दी गई सूची से अपनी आवश्यकता के अनुसार सेवा चुनें।\n\n` +
-          `हर सेवा के साथ आपको *आवश्यक दस्तावेज़, समय व पूरी जानकारी* तुरंत मिल जाएगी:`,
+          `🙏 नमस्ते ${greeting}नीचे दी गई सूची से अपनी सेवा चुनें।\n\n` +
+          `आप चाहें तो किसी भी *भर्ती, एडमिट कार्ड, रिज़ल्ट या योजना* का नाम सीधे लिखकर भी पूछ सकते हैं:`,
       },
       footer: { text: `सीधी बात: ${SHOP_PHONE_DISPLAY} • Krishnapuri, Kishangarh` },
       action: {
@@ -504,12 +791,12 @@ async function sendFullServiceMenu(to, customerName) {
             rows: [
               {
                 id: "jobs",
-                title: "🔥 सरकारी नौकरी (Jobs)",
+                title: "🔥 सरकारी नौकरी अपडेट",
                 description: "नई भर्ती, अंतिम तिथि, योग्यता व आवेदन फीस",
               },
               {
                 id: "birth",
-                title: "📜 जन्म व मृत्यु प्रमाण",
+                title: "📜 जन्म/मृत्यु प्रमाण",
                 description: "जन्म व मृत्यु प्रमाण पत्र के दस्तावेज़ व नियम",
               },
               {
@@ -534,7 +821,7 @@ async function sendFullServiceMenu(to, customerName) {
             rows: [
               {
                 id: "cards",
-                title: "🪪 जन आधार, पैन व PVC",
+                title: "🪪 जन आधार व पैन कार्ड",
                 description: "नया कार्ड, सुधार व 5-मिनट HD PVC प्रिंट",
               },
               {
@@ -554,7 +841,7 @@ async function sendFullServiceMenu(to, customerName) {
               },
               {
                 id: "contact",
-                title: "📍 पता, समय व संपर्क",
+                title: "📍 पता, समय व लोकेशन",
                 description: "दुकान लोकेशन, समय व सीधी कॉल नंबर",
               },
             ],
@@ -565,18 +852,16 @@ async function sendFullServiceMenu(to, customerName) {
   });
 }
 
-/**
- * Sends Live Google Map Pin + Official vCard Contact for 1-tap save
- */
+// Send Exact Live Google Map Pin + Official 1-Tap Save Contact Card
 async function sendLocationAndContactCard(to) {
   await callMetaMessagesAPI({
     messaging_product: "whatsapp",
     to,
     type: "location",
     location: {
-      latitude: 26.5867,
-      longitude: 74.8565,
-      name: "STAR E-MITRA & CSC CENTER",
+      latitude: SHOP_LAT,
+      longitude: SHOP_LNG,
+      name: SHOP_NAME,
       address: SHOP_ADDRESS,
     },
   });
@@ -593,7 +878,7 @@ async function sendLocationAndContactCard(to) {
           last_name: "Kishangarh",
         },
         org: {
-          company: "STAR E-MITRA & CSC CENTER",
+          company: SHOP_NAME,
           title: "Authorized E-Mitra & CSC Operator",
         },
         phones: [
@@ -603,23 +888,26 @@ async function sendLocationAndContactCard(to) {
             wa_id: SHOP_PHONE_WA,
           },
         ],
-        urls: [{ url: "https://shekh-firoz.netlify.app/", type: "WORK" }],
+        urls: [{ url: SHOP_WEBSITE, type: "WORK" }],
       },
     ],
   });
 }
 
-/**
- * Handles Service Selection & Apply Flow
- */
+// Route Selected Service / Apply Flow
 async function sendServiceResponse(to, serviceId, customerName) {
-  userSessions.set(to, { lastTopic: serviceId, updatedAt: Date.now() });
+  const prev = userSessions.get(to) || { history: [] };
+  userSessions.set(to, {
+    ...prev,
+    lastTopic: serviceId,
+    updatedAt: Date.now(),
+  });
 
   if (serviceId === "menu") {
     return sendFullServiceMenu(to, customerName);
   }
 
-  // Apply / Send Documents Handoff Flow
+  // Apply / Document Upload Booking Flow
   if (serviceId.startsWith("apply_")) {
     const rawKey = serviceId.replace("apply_", "");
     const topicLabel =
@@ -627,6 +915,7 @@ async function sendServiceResponse(to, serviceId, customerName) {
       (rawKey === "jobs" ? "सरकारी नौकरी फॉर्म" : "ई-मित्र सेवा");
 
     userSessions.set(to, {
+      ...prev,
       lastTopic: rawKey,
       awaitingDocs: true,
       updatedAt: Date.now(),
@@ -643,7 +932,7 @@ async function sendServiceResponse(to, serviceId, customerName) {
         `━━━━━━━━━━━━━━━━━━━━\n` +
         `आप घर बैठे अपना काम शुरू कर सकते हैं:\n\n` +
         `1️⃣ *यहीं दस्तावेज़ भेजें:* अपने आधार कार्ड / मार्कशीट / फोटो की साफ़ तस्वीर यहीं चैट में भेज दें।\n` +
-        `2️⃣ *सीधी बात करें:* ऑपरेटर से तुरंत बात करने के लिए नीचे दिए लिंक पर टैप करें:\n` +
+        `2️⃣ *सीधी बात करें:* ऑपरेटर से तुरंत संपर्क के लिए नीचे टैप करें:\n` +
         `👉 ${waDirectLink}\n\n` +
         `📞 *हेल्पलाइन:* *${SHOP_PHONE_DISPLAY}*`,
       [
@@ -674,146 +963,309 @@ async function sendServiceResponse(to, serviceId, customerName) {
 }
 
 // ============================================================================
-// 5. SMART INTENT RECOGNITION & GEMINI AI FALLBACK
+// 6. SMART INTENT DETECTION + LIVE GOOGLE SEARCH GEMINI AI (AQ. KEY READY)
 // ============================================================================
 function detectSmartIntent(rawText) {
   const text = rawText.trim().toLowerCase();
+  const wordCount = text.split(/\s+/).length;
 
-  // Greetings -> Single clean Executive Welcome Card
+  // 1. Greetings -> Executive Welcome Card
   if (
-    /^(hi+|hello+|hey+|namaste|namaskar|ram\s*ram|salam|start|begin|हाय|हेलो|नमस्ते|राम\s*राम)$/i.test(
+    /^(hi+|hlo|hello+|hey+|namaste|namaskar|ram\s*ram|radhe\s*radhe|salam|start|begin|हाय|हेलो|नमस्ते|राम\s*राम)$/i.test(
       text
     )
   ) {
     return "welcome";
   }
 
-  // Menu request
+  // 2. Direct Menu Request
   if (/^(menu|services|list|options|help|मेनू|सेवा|सेवाएं|मदद)$/i.test(text)) {
     return "menu";
   }
 
-  // Specific Certificates (Separated so customer gets exact answer!)
-  if (/(birth|death|janm|mrityu|जन्म|मृत्यु)/.test(text)) {
-    return "birth";
+  // 3. Location / Shop Address / Timings (Always trigger exact Pin + Contact Card)
+  if (
+    /(address|location|pata|time|timing|open|close|contact|number|kaha|kidhar|map|पता|लोकेशन|कहाँ|समय|नंबर|दुकान)/.test(
+      text
+    ) &&
+    wordCount <= 8
+  ) {
+    return "contact";
   }
-  if (/(marriage|vivah|shadi|shaadi|विवाह|शादी)/.test(text)) {
+
+  // 4. Specific Vacancy / Exam / Admit Card / Result / Date / Fees Questions -> Live Google Search AI!
+  const asksSpecificLiveInfo =
+    /(kab|date|last\s*date|admit|result|cut\s*off|syllabus|age|qualification|eligibility|fees|kitni|kaun|konsi|chal\s*rahi|update|कब|तिथि|एडमिट|रिजल्ट|सिलेबस|आयु|फीस|योग्यता|कौन)/.test(
+      text
+    ) &&
+    /(job|vacancy|bharti|naukri|exam|reet|cet|police|patwari|ssc|railway|ldc|clerk|ras|rpsc|rsmssb|agniveer|bstc|ptet|vdo|group\s*d|constable|teacher|नौकरी|भर्ती|वैकेंसी|परीक्षा|फॉर्म)/.test(
+      text
+    );
+
+  if (asksSpecificLiveInfo) {
+    return "custom_query";
+  }
+
+  // 5. Voice-Typing & Hinglish Typo-Tolerant Certificate Detection
+  // ("Meri certificate" is a very common Hindi voice-typing result for "Marriage certificate")
+  if (
+    /(marriage|merrige|merriage|marige|meri\s*certificate|merry\s*certificate|vivah|shadi|shaadi|विवाह|शादी|मैरिज)/.test(
+      text
+    )
+  ) {
     return "marriage";
   }
-  if (/(jati|caste|obc|sc\b|st\b|mbc|ews|जाति)/.test(text)) {
+  if (
+    /(birth|berth|barth|death|janm|janam|mrityu|जन्म|मृत्यु|बर्थ)/.test(text) &&
+    wordCount <= 8
+  ) {
+    return "birth";
+  }
+  if (
+    /(jati|jaati|caste|cast\b|obc|sc\b|st\b|mbc|ews|जाति)/.test(text) &&
+    wordCount <= 8
+  ) {
     return "caste";
   }
-  if (/(aay|income|mool|domicile|bonafide|आय|मूल\s*निवास)/.test(text)) {
+  if (
+    /(aay|income|mool|mul\s*niwas|domicile|bonafide|आय|मूल\s*निवास)/.test(
+      text
+    ) &&
+    wordCount <= 8
+  ) {
     return "income_domicile";
   }
 
-  // Govt Jobs & Exams
+  // 6. General Short Jobs Keyword
   if (
-    /(job|jobs|vacancy|bharti|naukri|form|exam|admit|result|otr|ssc|police|patwari|reet|cet|railway|नौकरी|भर्ती|वैकेंसी|फॉर्म|एडमिट)/.test(
+    /^(job|jobs|vacancy|bharti|naukri|sarkari\s*naukri|latest\s*job|नौकरी|भर्ती|सरकारी\s*नौकरी)$/i.test(
       text
     )
   ) {
     return "jobs";
   }
 
-  // Cards & PVC
+  // 7. Short Service Keywords (Long or complex queries go directly to Gemini AI!)
   if (
-    /(pan\b|jan\s*aadhaar|janaadhaar|pvc|voter|aadhaar|aadhar|card|पैन|जन\s*आधार|कार्ड)/.test(
+    /(pan\b|jan\s*aadhaar|janaadhaar|pvc|voter|aadhaar|aadhar|पैन|जन\s*आधार)/.test(
       text
-    )
+    ) &&
+    wordCount <= 6
   ) {
     return "cards";
   }
-
-  // Passport & Driving Licence
-  if (/(passport|licence|license|driving|rto|पासपोर्ट|लाइसेंस)/.test(text)) {
+  if (
+    /(passport|licence|license|driving|rto|पासपोर्ट|लाइसेंस)/.test(text) &&
+    wordCount <= 6
+  ) {
     return "passport_dl";
   }
-
-  // Schemes & Pension
   if (
-    /(pension|scholarship|ayushman|chiranjeevi|yojana|ekyc|e-kyc|पेंशन|छात्रवृत्ति|आयुष्मान|योजना)/.test(
+    /(pension|scholarship|ayushman|chiranjeevi|ekyc|e-kyc|पेंशन|छात्रवृत्ति|आयुष्मान)/.test(
       text
-    )
+    ) &&
+    wordCount <= 6
   ) {
     return "schemes";
   }
-
-  // Banking & Bill Pay
   if (
     /(bank|aeps|paisa|cash|withdraw|transfer|bill|bijli|pani|recharge|बैंक|पैसे|निकासी|बिल)/.test(
       text
-    )
+    ) &&
+    wordCount <= 6
   ) {
     return "banking";
   }
-
-  // Computer Courses
-  if (/(rscit|rs-cit|computer|tally|course|csc|कंप्यूटर|कोर्स)/.test(text)) {
+  if (
+    /(rscit|rs-cit|computer|tally|course|csc|कंप्यूटर|कोर्स)/.test(text) &&
+    wordCount <= 6
+  ) {
     return "csc";
   }
 
-  // Location / Contact / Timings
-  if (
-    /(address|location|pata|time|timing|open|close|contact|number|kaha|kidhar|पता|लोकेशन|कहाँ|समय|नंबर|दुकान)/.test(
-      text
-    )
-  ) {
-    return "contact";
-  }
-
+  // Everything else -> Gemini Smart AI + Live Google Search!
   return "custom_query";
 }
 
-async function askGeminiSmartAssistant(userQuestion, customerName) {
-  if (!GEMINI_API_KEY) return null;
-  try {
-    const systemContext =
-      `You are the official WhatsApp Smart Assistant for "STAR E-MITRA & CSC CENTER" in Madanganj, Kishangarh (Ajmer, Rajasthan). ` +
-      `Owner: Shekh Firoz | Helpline/WhatsApp: 7849940660 | Address: Bade Ganesh Mandir Wali Gali, Krishnapuri, Madanganj, Kishangarh | Timings: 9:00 AM - 8:00 PM. ` +
-      `Customer Name: ${customerName || "Customer"}. ` +
-      `Customer Question: "${userQuestion}". ` +
-      `Answer in polite, clear, trustworthy Hindi (with simple English terms where helpful) using WhatsApp *bold* formatting and bullet points. ` +
-      `Keep it concise (under 650 characters) and end with a helpful note to visit STAR E-MITRA or call 7849940660.`;
+// Pick the best matching Studio Banner for any custom AI answer
+function pickBannerForQuestion(text) {
+  const q = text.toLowerCase();
+  if (
+    /(job|vacancy|bharti|naukri|exam|admit|result|reet|cet|police|patwari|ssc|railway|ldc|ras|bstc|ptet|नौकरी|भर्ती|एडमिट|रिजल्ट)/.test(
+      q
+    )
+  ) {
+    return "jobs.png";
+  }
+  if (/(marriage|meri\s*certificate|vivah|shadi|विवाह|शादी)/.test(q)) {
+    return "marriage.png";
+  }
+  if (/(birth|berth|death|janm|janam|जन्म|मृत्यु)/.test(q)) {
+    return "birth.png";
+  }
+  if (/(jati|jaati|caste|cast\b|ews|obc|जाति)/.test(q)) {
+    return "caste.png";
+  }
+  if (/(aay|income|mool|domicile|आय|मूल)/.test(q)) {
+    return "income_domicile.png";
+  }
+  if (/(pan\b|jan\s*aadhaar|pvc|aadhaar|पैन|जन\s*आधार)/.test(q)) {
+    return "cards.png";
+  }
+  if (/(passport|licence|driving|पासपोर्ट|लाइसेंस)/.test(q)) {
+    return "passport_dl.png";
+  }
+  if (/(pension|scholarship|ayushman|yojana|पेंशन|आयुष्मान|योजना)/.test(q)) {
+    return "schemes.png";
+  }
+  if (/(bank|aeps|bill|bijli|बैंक|बिल)/.test(q)) {
+    return "banking.png";
+  }
+  if (/(rscit|computer|tally|course|कंप्यूटर|कोर्स)/.test(q)) {
+    return "csc.png";
+  }
+  return "welcome.png";
+}
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: systemContext }] }],
-      }),
-    });
-    const data = await res.json();
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
-  } catch (err) {
-    console.error("Gemini AI Error:", err.message);
+/**
+ * Calls Google Gemini API using `x-goog-api-key` header (100% AQ. Auth Key Compatible)
+ * with Live Google Search Grounding + Automatic Model Fallback Cascade
+ */
+async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
+  if (!GEMINI_API_KEY) {
+    console.warn("GEMINI_API_KEY is not configured in Render Environment.");
     return null;
   }
+
+  const session = userSessions.get(userId) || { history: [] };
+  const history = session.history || [];
+  const todayStr = new Date().toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  const systemInstructionText =
+    `Tum "${SHOP_NAME}" (${SHOP_ADDRESS}) ke sabse bharosemand, polite aur expert WhatsApp Smart AI Assistant ho.\n` +
+    `Owner: Shekh Firoz | Helpline/WhatsApp: ${SHOP_PHONE_DISPLAY} | Timing: 9:00 AM - 8:00 PM | Aaj ki tarikh: ${todayStr}.\n` +
+    `Customer ka naam: ${customerName || "ग्राहक"}.\n\n` +
+    `TUMHARE STRICT RULES:\n` +
+    `1. LIVE GOOGLE SEARCH VERIFICATION: Rajasthan aur Bharat ki sarkari bhartiyon (Vacancy), Last Date, Admit Card, Result, Fees, Qualification, Age Limit aur Sarkari Yojanaon ki 100% SATEEK aur TAAZA jankari do. Kabhi bhi galat ya andaze se date mat batao. Yadi official notification/date abhi nahi aayi hai to imaandari se batao ki abhi official update aana baaki hai.\n` +
+    `2. FORMAT & LENGTH: Jawab saral, sammanjanak aur aakarshak Hindi (Hinglish keywords ke saath) mein WhatsApp format (*bold* aur bullet points) mein do. Markdown headings (###) ya [links] mat use karo. Poora jawab 720 characters ke andar rakho taki WhatsApp card mein sundar dikhe.\n` +
+    `3. SMART BUSINESS GROWTH SUGGESTION: Har jawab ke ant mein "💡 *आपके लिए उपयोगी सुझाव:*" likh kar customer ke kaam se judi 1-2 faydemand sevaon ka sujhav do — jaise:\n` +
+    `   - Job/Exam sawal par: SSO OTR registration, naya Caste/EWS/Mool Niwas banwana, RS-CIT computer course admission, ya HD PVC Admit Card print karwana.\n` +
+    `   - Certificate/Card sawal par: Jan Aadhaar update, Aadhaar link, ya 5-minute HD PVC card print.\n` +
+    `   - Aakhir mein pyar se invite karo ki form/kaam karwane ke liye STAR E-MITRA (Krishnapuri, Kishangarh) aayein ya ${SHOP_PHONE_DISPLAY} par sampark karein.`;
+
+  const contents = [
+    ...history.slice(-4),
+    { role: "user", parts: [{ text: userQuestion }] },
+  ];
+
+  // Try each active model: first WITH live google_search, then standard fallback
+  for (const model of GEMINI_MODELS) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+    const attempts = [
+      {
+        systemInstruction: { parts: [{ text: systemInstructionText }] },
+        contents,
+        tools: [{ google_search: {} }],
+      },
+      {
+        systemInstruction: { parts: [{ text: systemInstructionText }] },
+        contents,
+      },
+    ];
+
+    for (const bodyPayload of attempts) {
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": GEMINI_API_KEY,
+          },
+          body: JSON.stringify(bodyPayload),
+        });
+
+        const data = await res.json();
+        const replyText = data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text || "")
+          .join("")
+          .trim();
+
+        if (res.ok && replyText) {
+          const updatedHistory = [
+            ...history.slice(-4),
+            { role: "user", parts: [{ text: userQuestion }] },
+            { role: "model", parts: [{ text: replyText }] },
+          ];
+          userSessions.set(userId, {
+            ...session,
+            history: updatedHistory,
+            updatedAt: Date.now(),
+          });
+          return replyText;
+        }
+
+        console.error(
+          `Gemini [${model}] error (${res.status}):`,
+          data?.error?.message || JSON.stringify(data).slice(0, 200)
+        );
+      } catch (err) {
+        console.error(`Gemini [${model}] fetch error:`, err.message);
+      }
+    }
+  }
+
+  return null;
 }
 
 // ============================================================================
-// 6. EXPRESS ROUTES & META WEBHOOK ENDPOINT
+// 7. EXPRESS ROUTES & META WEBHOOK HANDLER
 // ============================================================================
 app.get("/", (req, res) => {
-  res.send("STAR E-MITRA Smart Visual Assistant v3.0 is LIVE!");
+  res.send("STAR E-MITRA Smart Visual & AI Bot v4.0 is LIVE!");
 });
 
-// Owner ke liye sabhi banners ek saath dekhne ka preview page
+// Preview all 12 Studio Banners right in your browser
 app.get("/preview-banners", (req, res) => {
   const cardsHtml = Object.keys(BANNER_THEMES)
     .map(
       (key) =>
-        `<div style="margin:16px;display:inline-block;text-align:center;font-family:sans-serif;">
-          <img src="/banners/${key}.png" style="width:420px;border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,0.25);"/><br/>
+        `<div style="margin:14px;display:inline-block;text-align:center;font-family:sans-serif;background:#fff;padding:10px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,0.12);">
+          <img src="/banners/${key}.png" style="width:420px;border-radius:8px;display:block;margin-bottom:8px;"/>
           <strong>${key}.png</strong>
         </div>`
     )
     .join("");
-  res.send(`<html><body style="background:#f1f5f9;padding:20px;"><h2>STAR E-MITRA Banner Gallery</h2>${cardsHtml}</body></html>`);
+  res.send(
+    `<html><head><title>STAR E-MITRA Banner Studio</title></head>` +
+      `<body style="background:#0f172a;color:#0f172a;padding:24px;text-align:center;">` +
+      `<h2 style="color:#f8fafc;font-family:sans-serif;">⭐ STAR E-MITRA — Studio v4 Visual Banners</h2>` +
+      `${cardsHtml}</body></html>`
+  );
 });
 
-// Meta Webhook Verification
+// Safe Diagnostic Route to verify Gemini AI + Google Search connection
+app.get("/test-ai", async (req, res) => {
+  if (!GEMINI_API_KEY) {
+    return res.json({ ok: false, error: "GEMINI_API_KEY is missing in Render." });
+  }
+  const sample = await askGeminiSmartAssistant(
+    "diagnostic_check",
+    "Namaste, short mein batao STAR E-MITRA Kishangarh kya seva deta hai?",
+    "Admin"
+  );
+  return res.json({
+    ok: Boolean(sample),
+    aiReply: sample || "Check Render Logs for exact Gemini API response.",
+  });
+});
+
+// Meta Webhook Verification Endpoint
 app.get("/webhook", (req, res) => {
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
@@ -825,7 +1277,7 @@ app.get("/webhook", (req, res) => {
   return res.sendStatus(403);
 });
 
-// Incoming Customer Messages Handler
+// Incoming WhatsApp Messages Webhook Handler
 app.post("/webhook", async (req, res) => {
   res.sendStatus(200);
 
@@ -834,7 +1286,7 @@ app.post("/webhook", async (req, res) => {
     const msg = value?.messages?.[0];
     if (!msg) return;
 
-    // Duplicate message protection
+    // Prevent duplicate webhook processing
     if (processedMessages.has(msg.id)) return;
     processedMessages.add(msg.id);
     if (processedMessages.size > 500) {
@@ -845,22 +1297,22 @@ app.post("/webhook", async (req, res) => {
     const from = msg.from;
     const customerName = value?.contacts?.[0]?.profile?.name || "";
 
-    // 1. Instant Blue Ticks + Native "Typing..." Indicator
+    // 1. Instant Blue Ticks + Native WhatsApp "Typing..." Indicator
     await sendReadAndTyping(msg.id);
 
-    // 2. Interactive List or Button Tap
+    // 2. Customer Tapped a Menu Item or Quick-Reply Button
     if (msg.type === "interactive") {
       const selectedId =
         msg.interactive?.list_reply?.id || msg.interactive?.button_reply?.id;
       return await sendServiceResponse(from, selectedId, customerName);
     }
 
-    // 3. Text Message from Customer
+    // 3. Customer Sent a Text Message
     if (msg.type === "text") {
       const userText = msg.text?.body || "";
       const intent = detectSmartIntent(userText);
 
-      // Single, clean Executive Welcome Card (No double-message clutter!)
+      // A. Executive Welcome Card (Single Clean Visual Card)
       if (intent === "welcome") {
         const personalGreet = customerName
           ? `🙏 *नमस्ते ${customerName} जी!*`
@@ -870,10 +1322,10 @@ app.post("/webhook", async (req, res) => {
           from,
           "welcome.png",
           `${personalGreet}\n` +
-            `*STAR E-MITRA & CSC CENTER (किशनगढ़)* में आपका हार्दिक स्वागत है।\n` +
+            `*${SHOP_NAME} (किशनगढ़)* में आपका हार्दिक स्वागत है।\n` +
             `━━━━━━━━━━━━━━━━━━━━\n` +
-            `आप घर बैठे *सरकारी नौकरी, जन्म/विवाह/जाति प्रमाण पत्र, जन आधार, पैन कार्ड, पासपोर्ट व बैंकिंग* की हर जानकारी ले सकते हैं।\n\n` +
-            `👇 *नीचे बटन दबाकर सभी सेवाएँ देखें या सीधे अपनी ज़रूरत लिखें:*`,
+            `आप घर बैठे *ताज़ा सरकारी नौकरी, एडमिट कार्ड, रिज़ल्ट, जन्म/विवाह/जाति प्रमाण पत्र, जन आधार, पैन कार्ड व बैंकिंग* की 100% सही जानकारी पा सकते हैं।\n\n` +
+            `💬 *सीधे अपना सवाल लिखें* _(जैसे: "विवाह प्रमाण पत्र दस्तावेज़" या "नई भर्ती बताओ")_ या नीचे बटन दबाएं:`,
           [
             { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
             { type: "reply", reply: { id: "jobs", title: "🔥 सरकारी नौकरी" } },
@@ -882,32 +1334,38 @@ app.post("/webhook", async (req, res) => {
         );
       }
 
+      // B. Direct Matched Service Card (Marriage, Birth, Caste, Location, Menu, etc.)
       if (intent !== "custom_query") {
         return await sendServiceResponse(from, intent, customerName);
       }
 
-      // Custom / Complex Question -> Try Gemini AI first
-      const aiAnswer = await askGeminiSmartAssistant(userText, customerName);
+      // C. Custom / Live Vacancy / Complex Question -> Gemini AI + Live Google Search
+      const aiAnswer = await askGeminiSmartAssistant(
+        from,
+        userText,
+        customerName
+      );
       if (aiAnswer) {
+        const smartBanner = pickBannerForQuestion(userText);
         return await sendVisualBannerCard(
           from,
-          "welcome.png",
-          `🤖 *STAR E-MITRA स्मार्ट सहायक*\n` +
+          smartBanner,
+          `🤖 *STAR E-MITRA स्मार्ट AI सहायक*\n` +
             `━━━━━━━━━━━━━━━━━━━━\n` +
             `${aiAnswer}`,
           [
+            { type: "reply", reply: { id: "apply_jobs", title: "📤 आवेदन करें" } },
             { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
-            { type: "reply", reply: { id: "jobs", title: "🔥 सरकारी नौकरी" } },
             { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
           ]
         );
       }
 
-      // Friendly fallback if Gemini key is not configured
+      // D. Friendly Fallback if AI is temporarily unavailable
       return await sendFullServiceMenu(from, customerName);
     }
 
-    // 4. Customer Sent Image / PDF / Document
+    // 4. Customer Sent an Image / PDF / Document
     const session = userSessions.get(from);
     const activeService =
       SERVICE_DATA[session?.lastTopic]?.label || "ई-मित्र / प्रिंट सेवा";
@@ -929,9 +1387,8 @@ app.post("/webhook", async (req, res) => {
   }
 });
 
-// Initialize Studio Banners and Start Server
-generateStudioBanners().then(() => {
-  app.listen(PORT, () => {
-    console.log(`STAR E-MITRA Smart Visual Bot v3.0 running on port ${PORT}`);
-  });
+// Start Server Immediately (Render detects port instantly) & Pre-build Banners in Background
+app.listen(PORT, () => {
+  console.log(`STAR E-MITRA Smart Visual & AI Bot v4.0 live on port ${PORT}`);
+  preGenerateAllBanners();
 });
