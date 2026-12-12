@@ -7,10 +7,8 @@
  * Exact Pin: 26.577486, 74.838831 (Plus Code: HRGQ+XGW)
  *
  * Major Upgrades in v6.0 (Customer-First UX Architecture):
- *   1. Fixed AI Engine for 2026 Free Tier — Active Gemini 3.8 Flash / 3.6 Flash
- *      / 3.5 Flash-Lite / 3.1 Flash-Lite / 4 Hydrogen cascade (zero dead 2.5 calls!)
- *   2. Multi-Query Live Web/News Research — Searches both Hindi & English live
- *      feeds in parallel for Govt Jobs, NEET/Exam Results, Admit Cards & Dates
+ *   1. Active 2026 Free-Tier Gemini Cascade (3.8 Flash / 3.6 Flash / 3.5 Lite)
+ *   2. Multi-Query Live Web/News Research (Hindi + English feeds in parallel)
  *   3. UX-First Satisfaction Flow — NEVER spams owner's personal phone number!
  *      Resolves doubts first -> Offers [📝 फॉर्म भरवाना है] [✅ जानकारी मिल गई]
  *      [❓ और मदद / एजेंट] -> Escalates to owner ONLY when customer asks!
@@ -108,10 +106,10 @@ const LATEST_JOBS = [
 ];
 
 // ============================================================================
-// 3. STUDIO v5 VISUAL BANNER ENGINE (Unique Service Icons + Official Design)
+// 3. STUDIO v6 VISUAL BANNER ENGINE (Unique Service Icons + Official Design)
 // ============================================================================
 const CUSTOM_BANNERS_DIR = path.join(__dirname, "banners");
-const GENERATED_BANNERS_DIR = path.join(__dirname, "banners_v5");
+const GENERATED_BANNERS_DIR = path.join(__dirname, "banners_v6");
 
 if (!fs.existsSync(GENERATED_BANNERS_DIR)) {
   fs.mkdirSync(GENERATED_BANNERS_DIR, { recursive: true });
@@ -411,7 +409,6 @@ function isPointInStar(px, py, cx, cy, outerR, innerR) {
 
 /**
  * Draws a unique, instantly recognizable official icon inside the right-side medallion
- * so even non-readers can immediately understand the topic of the WhatsApp message!
  */
 function drawThemeIcon(img, key, cx, cy, accent, darkBg) {
   const white = [255, 255, 255];
@@ -424,25 +421,19 @@ function drawThemeIcon(img, key, cx, cy, accent, darkBg) {
 
   switch (key) {
     case "marriage": {
-      // Two Interlocking Golden Wedding Rings + Diamond Sparkle on top
       strokeCircle(img, cx - 26, cy + 8, 38, 10, accent, 1);
       strokeCircle(img, cx + 26, cy + 8, 38, 10, white, 1);
-      // Diamond gem on right ring
       fillTriangle(img, cx + 26, cy - 48, cx + 10, cy - 30, cx + 42, cy - 30, softLight);
       fillTriangle(img, cx + 26, cy - 18, cx + 10, cy - 30, cx + 42, cy - 30, white);
-      // Small heart/sparkle dot on left ring
       fillCircle(img, cx - 26, cy - 30, 8, gold, 1);
       break;
     }
 
     case "birth": {
-      // Official Certificate Document + Ribbon Seal
       drawRoundedRect(img, cx - 50, cy - 58, 100, 116, 12, white, 0.96, accent);
-      // Header bar & text lines on certificate
       drawRoundedRect(img, cx - 32, cy - 40, 64, 10, 4, accent, 1, null);
       drawRoundedRect(img, cx - 32, cy - 18, 64, 7, 3, darkBg, 0.75, null);
       drawRoundedRect(img, cx - 32, cy - 2, 48, 7, 3, darkBg, 0.65, null);
-      // Wax seal + ribbon tails
       fillTriangle(img, cx + 12, cy + 36, cx + 4, cy + 68, cx + 20, cy + 56, accent);
       fillTriangle(img, cx + 28, cy + 36, cx + 36, cy + 68, cx + 20, cy + 56, accent);
       fillCircle(img, cx + 20, cy + 30, 20, gold, 1);
@@ -451,13 +442,11 @@ function drawThemeIcon(img, key, cx, cy, accent, darkBg) {
     }
 
     case "jobs": {
-      // Official Briefcase + Green/Gold Verification Checkmark Badge
       drawRoundedRect(img, cx - 26, cy - 54, 52, 24, 8, accent, 1, null);
       drawRoundedRect(img, cx - 16, cy - 45, 32, 14, 4, darkBg, 1, null);
       drawRoundedRect(img, cx - 60, cy - 34, 120, 82, 14, white, 0.96, accent);
       drawRoundedRect(img, cx - 60, cy - 4, 120, 8, 2, accent, 1, null);
       drawRoundedRect(img, cx - 12, cy - 14, 24, 24, 6, gold, 1, darkBg);
-      // Checkmark badge bottom right
       fillCircle(img, cx + 44, cy + 40, 24, [34, 197, 94], 1);
       drawLine(img, cx + 34, cy + 40, cx + 41, cy + 48, 5, white);
       drawLine(img, cx + 41, cy + 48, cx + 56, cy + 32, 5, white);
@@ -465,23 +454,18 @@ function drawThemeIcon(img, key, cx, cy, accent, darkBg) {
     }
 
     case "caste": {
-      // Official Government Revenue Shield + Verified Check
       drawRoundedRect(img, cx - 48, cy - 56, 96, 70, 12, white, 0.96, accent);
       fillTriangle(img, cx - 48, cy + 6, cx + 48, cy + 6, cx, cy + 64, white);
-      // Inner blue shield fill
       drawRoundedRect(img, cx - 36, cy - 44, 72, 52, 8, accent, 0.95, null);
       fillTriangle(img, cx - 36, cy + 4, cx + 36, cy + 4, cx, cy + 48, accent);
-      // Bold checkmark inside shield
       drawLine(img, cx - 20, cy - 2, cx - 4, cy + 16, 8, darkBg);
       drawLine(img, cx - 4, cy + 16, cx + 24, cy - 18, 8, darkBg);
       break;
     }
 
     case "income_domicile": {
-      // House Silhouette (Mool Niwas) + Rupee/Document Accent
       fillTriangle(img, cx, cy - 60, cx - 62, cy - 8, cx + 62, cy - 8, accent);
       drawRoundedRect(img, cx - 46, cy - 10, 92, 66, 6, white, 0.96, null);
-      // Door & windows
       drawRoundedRect(img, cx - 14, cy + 18, 28, 38, 4, darkBg, 1, null);
       drawRoundedRect(img, cx - 36, cy + 4, 16, 16, 3, accent, 1, null);
       drawRoundedRect(img, cx + 20, cy + 4, 16, 16, 3, accent, 1, null);
@@ -489,15 +473,11 @@ function drawThemeIcon(img, key, cx, cy, accent, darkBg) {
     }
 
     case "cards": {
-      // Realistic Smart PVC / PAN / Jan Aadhaar Card Illustration
       drawRoundedRect(img, cx - 64, cy - 42, 128, 84, 12, white, 0.96, accent);
-      // Top color header strip on the ID card
       drawRoundedRect(img, cx - 64, cy - 42, 128, 18, 6, accent, 1, null);
-      // Photo silhouette box on left
       drawRoundedRect(img, cx - 52, cy - 14, 34, 42, 5, darkBg, 0.85, accent);
       fillCircle(img, cx - 35, cy - 1, 9, white, 0.9);
       drawRoundedRect(img, cx - 46, cy + 11, 22, 14, 6, white, 0.9, null);
-      // Gold EMV chip + info lines on right
       drawRoundedRect(img, cx - 6, cy - 12, 24, 18, 4, gold, 1, darkBg);
       drawRoundedRect(img, cx - 6, cy + 14, 58, 6, 3, darkBg, 0.8, null);
       drawRoundedRect(img, cx - 6, cy + 26, 44, 6, 3, darkBg, 0.65, null);
@@ -505,58 +485,46 @@ function drawThemeIcon(img, key, cx, cy, accent, darkBg) {
     }
 
     case "passport_dl": {
-      // Official Passport Booklet with Globe Emblem
       drawRoundedRect(img, cx - 46, cy - 60, 92, 120, 12, accent, 1, white);
       drawRoundedRect(img, cx - 36, cy - 50, 72, 100, 8, darkBg, 0.88, null);
-      // Globe in center
       strokeCircle(img, cx, cy - 4, 24, 4, white, 1);
       drawLine(img, cx - 24, cy - 4, cx + 24, cy - 4, 3, white);
       drawLine(img, cx, cy - 28, cx, cy + 20, 3, white);
-      // Top & bottom gold bands
       drawRoundedRect(img, cx - 22, cy - 40, 44, 6, 3, gold, 1, null);
       drawRoundedRect(img, cx - 26, cy + 32, 52, 7, 3, gold, 1, null);
       break;
     }
 
     case "schemes": {
-      // Ayushman & Pension Welfare Medical/Protection Shield + Plus Cross
       fillCircle(img, cx, cy, 56, white, 0.96);
       fillCircle(img, cx, cy, 46, accent, 1);
-      // Bold Medical / Welfare Cross
       drawRoundedRect(img, cx - 12, cy - 32, 24, 64, 6, white, 1, null);
       drawRoundedRect(img, cx - 32, cy - 12, 64, 24, 6, white, 1, null);
       break;
     }
 
     case "banking": {
-      // Classic Bank Building with Pillars (AEPS / BOB BC)
       fillTriangle(img, cx, cy - 58, cx - 60, cy - 20, cx + 60, cy - 20, accent);
       drawRoundedRect(img, cx - 56, cy - 20, 112, 10, 3, white, 1, null);
-      // 3 Bank Pillars
       drawRoundedRect(img, cx - 44, cy - 8, 16, 48, 3, white, 0.96, null);
       drawRoundedRect(img, cx - 8, cy - 8, 16, 48, 3, white, 0.96, null);
       drawRoundedRect(img, cx + 28, cy - 8, 16, 48, 3, white, 0.96, null);
-      // Steps / Base
       drawRoundedRect(img, cx - 58, cy + 40, 116, 12, 4, accent, 1, null);
       fillCircle(img, cx, cy - 34, 8, darkBg, 1);
       break;
     }
 
     case "csc": {
-      // Modern Computer / Laptop Monitor (RS-CIT & Computer Academy)
       drawRoundedRect(img, cx - 56, cy - 44, 112, 72, 10, white, 0.96, accent);
       drawRoundedRect(img, cx - 46, cy - 34, 92, 52, 5, darkBg, 0.92, null);
-      // Glowing code/screen lines inside monitor
       drawRoundedRect(img, cx - 34, cy - 20, 48, 7, 3, accent, 1, null);
       drawRoundedRect(img, cx - 34, cy - 6, 66, 6, 3, white, 0.85, null);
       drawRoundedRect(img, cx - 34, cy + 6, 40, 6, 3, softLight, 0.85, null);
-      // Keyboard base
       drawRoundedRect(img, cx - 70, cy + 32, 140, 14, 7, accent, 1, white);
       break;
     }
 
     case "contact": {
-      // Iconic Bold Map Location Pin + Radar Ring
       strokeCircle(img, cx, cy + 46, 36, 4, accent, 0.85);
       fillTriangle(img, cx - 36, cy + 2, cx + 36, cy + 2, cx, cy + 56, [239, 68, 68]);
       fillCircle(img, cx, cy - 12, 40, [239, 68, 68], 1);
@@ -567,7 +535,6 @@ function drawThemeIcon(img, key, cx, cy, accent, darkBg) {
 
     case "welcome":
     default: {
-      // Classic Metallic 5-Point Golden Star Emblem
       for (let py = cy - 78; py <= cy + 78; py++) {
         for (let px = cx - 78; px <= cx + 78; px++) {
           if (isPointInStar(px, py, cx, cy, 74, 31)) {
@@ -591,18 +558,11 @@ function drawThemeIcon(img, key, cx, cy, accent, darkBg) {
   }
 }
 
-/**
- * Generates a studio-grade 1200x628 PNG banner with:
- * - Diagonal royal gradient + radial glow behind right emblem
- * - Sleek official accent strip + unique theme icon medallion
- * - High-contrast category badge + bold drop-shadow typography + readable chips
- */
 async function generateSingleBanner(key) {
   const theme = BANNER_THEMES[key] || BANNER_THEMES.welcome;
   const outPath = path.join(GENERATED_BANNERS_DIR, `${key}.png`);
   if (fs.existsSync(outPath)) return outPath;
 
-  // Deduplicate concurrent requests for the same banner
   if (inFlightBanners.has(key)) {
     return inFlightBanners.get(key);
   }
@@ -621,9 +581,7 @@ async function generateSingleBanner(key) {
     const ey = 262;
     const glowMaxSq = 390 * 390;
 
-    // 1. Diagonal Gradient + Radial Spotlight + Medallion Rings + Official Strips
     for (let y = 0; y < H; y++) {
-      // Yield frequently so Render's single-core CPU responds to webhooks instantly!
       if (y % 40 === 0) {
         await new Promise((resolve) => setImmediate(resolve));
       }
@@ -649,7 +607,6 @@ async function generateSingleBanner(key) {
           g = g * (1 - glow) + ag * glow;
           b = b * (1 - glow) + ab * glow;
 
-          // Right Circular Medallion Frame
           if (dist >= 136 && dist <= 144) {
             r = ar;
             g = ag;
@@ -665,21 +622,18 @@ async function generateSingleBanner(key) {
           }
         }
 
-        // Subtle modern dot pattern on right canvas
         if (x % 30 === 0 && y % 30 === 0 && x > 740 && y < 520) {
           r = Math.min(255, r + 26);
           g = Math.min(255, g + 26);
           b = Math.min(255, b + 26);
         }
 
-        // Top Official Accent Bar (10px)
         if (y < 10) {
           r = ar;
           g = ag;
           b = ab;
         }
 
-        // Bottom Footer Ribbon (y >= 544)
         if (y >= 544 && y <= 548) {
           r = ar;
           g = ag;
@@ -697,10 +651,8 @@ async function generateSingleBanner(key) {
       }
     }
 
-    // 2. Draw Unique Service Icon Inside the Right Medallion
     drawThemeIcon(img, key, ex, ey, theme.accent, theme.bg1);
 
-    // 3. Left Accent Bar + Category Pill Badge + High-Contrast Feature Chips
     drawRoundedRect(img, 40, 62, 12, 444, 6, theme.accent, 1.0, null);
     drawRoundedRect(img, 74, 64, 520, 44, 22, theme.accent, 0.98, null);
 
@@ -709,7 +661,6 @@ async function generateSingleBanner(key) {
       drawRoundedRect(img, cx, 438, 232, 52, 14, [0, 0, 0], 0.36, theme.accent);
     });
 
-    // 4. Crisp High-Contrast Typography
     const fonts = await getFonts();
 
     img.print(fonts.black16, 98, 78, theme.badge);
@@ -739,7 +690,6 @@ async function generateSingleBanner(key) {
       "STAR E-MITRA & CSC CENTER   |   NEAR BADE GANESH MANDIR, KISHANGARH   |   CALL: 7849940660"
     );
 
-    // Fast PNG encoding so Meta downloads banners rapidly
     img.deflateLevel(5);
     await img.writeAsync(outPath);
     return outPath;
@@ -757,10 +707,9 @@ async function preGenerateAllBanners() {
   try {
     for (const key of Object.keys(BANNER_THEMES)) {
       await generateSingleBanner(key);
-      // Small breather between banners keeps HTTP webhooks 100% responsive
       await new Promise((resolve) => setTimeout(resolve, 120));
     }
-    console.log("All 12 Studio v5.1 Custom-Icon Banners are ready!");
+    console.log("All 12 Studio v6 Custom-Icon Banners are ready!");
   } catch (err) {
     console.error("Background banner generation warning:", err.message);
   }
@@ -1054,7 +1003,6 @@ function safeWhatsAppBody(text, maxLen = 1000) {
   return clean + "...";
 }
 
-// Strict Meta Cloud API sanitizer: max 3 buttons, max 20 chars per button title
 function sanitizeReplyButtons(buttons = []) {
   return buttons.slice(0, 3).map((btn, idx) => ({
     type: "reply",
@@ -1094,7 +1042,6 @@ async function sendVisualBannerCard(
     },
   });
 
-  // Safety fallback: If Meta CDN fails to fetch image, deliver clean text-header card immediately!
   if (!sentWithImage) {
     return callMetaMessagesAPI({
       messaging_product: "whatsapp",
@@ -1112,10 +1059,6 @@ async function sendVisualBannerCard(
   return true;
 }
 
-/**
- * Official Meta CTA URL Card — Used ONLY for Human Escalation when customer
- * explicitly requests direct agent help or is not satisfied with automated info.
- */
 async function sendOfficialCtaUrlCard(
   to,
   bannerFile,
@@ -1175,7 +1118,6 @@ async function sendFullServiceMenu(to, customerName) {
         button: "📋 सेवाएँ चुनें",
         sections: [
           {
-            // Meta Cloud API strict limit: max 24 characters for section title
             title: "नौकरी व प्रमाण पत्र",
             rows: [
               {
@@ -1206,7 +1148,6 @@ async function sendFullServiceMenu(to, customerName) {
             ],
           },
           {
-            // Meta Cloud API strict limit: max 24 characters for section title
             title: "कार्ड, योजना व सेवा",
             rows: [
               {
@@ -1255,13 +1196,6 @@ async function sendFullServiceMenu(to, customerName) {
   }
 }
 
-/**
- * UX-First Central Router:
- *   - Routine replies stay 100% self-contained inside the bot (NO owner phone spam!)
- *   - "satisfied_ok" -> Warm completion & gentle cross-discovery
- *   - "ready_to_apply" -> Self-service shop visit / document drop guidance
- *   - "need_human_help" -> Escalates cleanly to Shekh Firoz (+91 7849940660) ONLY on demand!
- */
 async function sendServiceResponse(to, actionId, customerName) {
   const id = (actionId || "menu").trim();
   const session = userSessions.get(to) || {};
@@ -1277,12 +1211,10 @@ async function sendServiceResponse(to, actionId, customerName) {
     SERVICE_DATA[activeCategory]?.enLabel ||
     "E-Mitra Service";
 
-  // 1. Open Full Interactive Digital Menu
   if (id === "menu") {
     return await sendFullServiceMenu(to, customerName);
   }
 
-  // 2. Customer is SATISFIED ("✅ जानकारी मिल गई") -> Warm, Respectful Closure!
   if (id === "satisfied_ok") {
     const greet = customerName ? `*${customerName} जी*, ` : "";
     return await sendVisualBannerCard(
@@ -1300,7 +1232,6 @@ async function sendServiceResponse(to, actionId, customerName) {
     );
   }
 
-  // 3. Customer is Ready to Apply ("📝 फॉर्म भरवाना है") -> Clean Guided Process (NO immediate phone redirect!)
   if (id === "ready_to_apply") {
     return await sendVisualBannerCard(
       to,
@@ -1319,7 +1250,6 @@ async function sendServiceResponse(to, actionId, customerName) {
     );
   }
 
-  // 4. Human Escalation ("❓ और मदद / एजेंट" or direct request) -> NOW share Owner's Number & Direct Chat!
   if (id === "need_human_help" || id.startsWith("apply_")) {
     const prefillMessage = `Namaste STAR E-MITRA, mujhe "${activeTopicEn}" ke baare mein operator se sidhi baat karni hai.`;
     const waDirectUrl = `https://wa.me/${SHOP_PHONE_WA}?text=${encodeURIComponent(
@@ -1342,7 +1272,6 @@ async function sendServiceResponse(to, actionId, customerName) {
       waDirectUrl
     );
 
-    // Send saveable Contact Card ONLY upon explicit human escalation!
     await callMetaMessagesAPI({
       messaging_product: "whatsapp",
       to,
@@ -1372,7 +1301,6 @@ async function sendServiceResponse(to, actionId, customerName) {
     return;
   }
 
-  // 5. Govt Jobs Quick Board
   if (id === "jobs") {
     userSessions.set(to, {
       ...session,
@@ -1389,7 +1317,6 @@ async function sendServiceResponse(to, actionId, customerName) {
     ]);
   }
 
-  // 6. Verified Standard Service Cards
   const card = SERVICE_DATA[id];
   if (card) {
     userSessions.set(to, {
@@ -1402,7 +1329,6 @@ async function sendServiceResponse(to, actionId, customerName) {
 
     await sendVisualBannerCard(to, card.banner, card.body, card.buttons);
 
-    // For Shop Location -> Send Native Google Maps Pin (Exact Verified Pin)
     if (id === "contact") {
       await callMetaMessagesAPI({
         messaging_product: "whatsapp",
@@ -1419,7 +1345,6 @@ async function sendServiceResponse(to, actionId, customerName) {
     return;
   }
 
-  // 7. Fallback
   return await sendFullServiceMenu(to, customerName);
 }
 
@@ -1430,7 +1355,6 @@ function detectSmartIntent(rawText) {
   const text = rawText.trim().toLowerCase();
   const wordCount = text.split(/\s+/).length;
 
-  // 1. Greetings -> Executive Welcome Card
   if (
     /^(hi+|hlo|hello+|hey+|namaste|namaskar|ram\s*ram|radhe\s*radhe|salam|start|begin|हाय|हेलो|नमस्ते|राम\s*राम)$/i.test(
       text
@@ -1439,7 +1363,6 @@ function detectSmartIntent(rawText) {
     return "welcome";
   }
 
-  // 2. Direct Satisfaction / Thank You -> Warm Closure
   if (
     /^(ok|okay|thanks|thank\s*you|thnx|dhanyawad|shukriya|theek\s*hai|thik\s*hai|samajh\s*gaya|samajh\s*aa\s*gaya|बढ़िया|धन्यवाद|शुक्रिया|ठीक\s*है)$/i.test(
       text
@@ -1448,7 +1371,6 @@ function detectSmartIntent(rawText) {
     return "satisfied_ok";
   }
 
-  // 3. Explicit Human Agent / Owner Number Request -> Direct Escalation
   if (
     /(owner|operator|agent|insaan|human|call\s*karna|baat\s*karni|number\s*do|mobile\s*number|phone\s*number|helpline|संतुष्ट\s*नहीं|बात\s*करनी|नंबर\s*दो|एजेंट|ऑपरेटर)/.test(
       text
@@ -1458,12 +1380,10 @@ function detectSmartIntent(rawText) {
     return "need_human_help";
   }
 
-  // 4. Direct Menu Request
   if (/^(menu|services|list|options|help|मेनू|सेवा|सेवाएं|मदद)$/i.test(text)) {
     return "menu";
   }
 
-  // 5. Shop Location / Address / Timings
   if (
     /(address|location|pata|time|timing|open|close|kaha|kidhar|map|dukan|dukaan|पता|लोकेशन|कहाँ|समय|दुकान)/.test(
       text
@@ -1473,7 +1393,6 @@ function detectSmartIntent(rawText) {
     return "contact";
   }
 
-  // 6. Research / Live / Specific Questions -> ALWAYS send to Live Research + Gemini AI!
   const isResearchOrSpecificQuestion =
     /(kab|date|last\s*date|admit|result|rijalt|cut\s*off|syllabus|age|umar|fees|kitne|kitna|kitni|kaun|kon|कौन|start\s*hai|aane\s*wale|upcoming|latest|new\s*vacancy|neet|jee|reet|cet|ssc|upsc|rpsc|rssb|railway|police|patwari|bstc|ptet|vdo|ldc|ras|late|purana|court|kaise|status|reject|correction|update|कब|तिथि|एडमिट|रिजल्ट|सिलेबस|आयु|फीस|कैसे|स्टेटस)/.test(
       text
@@ -1483,7 +1402,6 @@ function detectSmartIntent(rawText) {
     return "custom_query";
   }
 
-  // 7. Direct Standard Document/Info Queries (Handles ALL Hinglish & Voice-Typing Typos!)
   if (
     /(marriage|merrige|merriage|marige|marage|merrage|merij|marij|meriz|mariz|meri\s*cert|merry\s*cert|vivah|shadi|shaadi|विवाह|शादी|मैरिज)/.test(
       text
@@ -1644,16 +1562,11 @@ async function fetchRssFeedItems(rssUrl, limit = 5) {
   }
 }
 
-/**
- * Builds clean, focused search queries from messy Hindi/Hinglish customer text
- * so Google News returns truly relevant current vacancies, exam dates & results!
- */
 async function fetchLiveWebResearch(userQuestion) {
   const q = userQuestion.toLowerCase();
   const currentYear = new Date().getFullYear();
   const urls = [];
 
-  // Case A: Customer asking generally "abhi kaun-kaun se govt job form start hain / upcoming"
   const isGeneralGovtJobQuery =
     /(kaun|kon|कौन|list|abhi|current|running|start|upcoming|aane\s*wale|new|latest)/i.test(q) &&
     /(job|vacancy|bharti|form|naukri|government|govt|सरकारी|भर्ती|फॉर्म)/i.test(q) &&
@@ -1669,7 +1582,6 @@ async function fetchLiveWebResearch(userQuestion) {
       )}&hl=hi&gl=IN&ceid=IN:hi`
     );
   } else {
-    // Case B: Specific Exam / Result / Scheme / Document Query (e.g., "NEET exam result date")
     const cleanedKeywords = userQuestion
       .replace(/\b(abhi|kaun|kon|se|ke|ki|ka|liye|batao|bataiye|chahiye|hai|hain|kya|plz|please|sir|ji)\b/gi, " ")
       .replace(/\s+/g, " ")
@@ -1701,10 +1613,6 @@ async function fetchLiveWebResearch(userQuestion) {
   return merged.slice(0, 7);
 }
 
-/**
- * Calls Active 2026 Free-Tier Gemini Models with Live Research Context.
- * Returns structured JSON: { category, topicTitle, topicEn, reply, modelUsed }
- */
 async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
   const session = userSessions.get(userId) || { history: [] };
   const history = session.history || [];
@@ -1715,7 +1623,6 @@ async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
     year: "numeric",
   });
 
-  // Always fetch live web/news data first for fresh accuracy
   const liveItems = await fetchLiveWebResearch(userQuestion);
   const liveNewsContext =
     liveItems.length > 0
@@ -1855,14 +1762,9 @@ async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
   }
 
   console.error("All Gemini models failed:", attemptErrors.join(" | "));
-  // NEVER drop to a dumb menu! Return a real Live-Search analyzed response!
   return buildResilientLiveFallback(userQuestion, liveItems, fallbackCategory);
 }
 
-/**
- * Guarantees the customer NEVER gets a dumb menu when asking a real question,
- * even if Gemini hits a temporary quota limit!
- */
 function buildResilientLiveFallback(userQuestion, liveItems, category) {
   if (liveItems && liveItems.length > 0) {
     const bullets = liveItems
@@ -1895,7 +1797,6 @@ app.get("/", (req, res) => {
   res.send("STAR E-MITRA UX-First Smart AI & Research Bot v6.0 is LIVE!");
 });
 
-// Preview all 12 Custom-Icon Studio Banners right in your browser
 app.get("/preview-banners", (req, res) => {
   const cardsHtml = Object.keys(BANNER_THEMES)
     .map(
@@ -1914,7 +1815,6 @@ app.get("/preview-banners", (req, res) => {
   );
 });
 
-// Diagnostic route: Open /test-ai or /test-ai?q=Neet+exam+result+date in browser!
 app.get("/test-ai", async (req, res) => {
   const testQuery =
     req.query.q || "Abhi kaun-kaun se government job ke form start hain?";
@@ -1960,22 +1860,18 @@ app.post("/webhook", async (req, res) => {
     const from = msg.from;
     const customerName = value?.contacts?.[0]?.profile?.name || "";
 
-    // 1. Instant Blue Ticks + Native WhatsApp "Typing..." (Non-blocking!)
     sendReadAndTyping(msg.id).catch(() => {});
 
-    // 2. Customer Tapped a Menu Item or UX Button
     if (msg.type === "interactive") {
       const selectedId =
         msg.interactive?.list_reply?.id || msg.interactive?.button_reply?.id;
       return await sendServiceResponse(from, selectedId, customerName);
     }
 
-    // 3. Customer Sent a Text Message
     if (msg.type === "text") {
       const userText = msg.text?.body || "";
       const intent = detectSmartIntent(userText);
 
-      // A. Executive Welcome Card (Clean Brand UX — NO phone spam!)
       if (intent === "welcome") {
         const personalGreet = customerName
           ? `🙏 *नमस्ते ${customerName} जी!*`
@@ -1997,12 +1893,10 @@ app.post("/webhook", async (req, res) => {
         );
       }
 
-      // B. Verified Direct Service / Satisfaction / Escalation Route
       if (intent !== "custom_query") {
         return await sendServiceResponse(from, intent, customerName);
       }
 
-      // C. Live Research + Active 2026 Gemini AI Smart Advisor (UX Satisfaction Flow!)
       const aiResult = await askGeminiSmartAssistant(
         from,
         userText,
@@ -2023,7 +1917,6 @@ app.post("/webhook", async (req, res) => {
         );
       }
 
-      // D. Helpful Fallback (If neither AI nor Live Search returned data)
       return await sendVisualBannerCard(
         from,
         "welcome.png",
@@ -2038,7 +1931,6 @@ app.post("/webhook", async (req, res) => {
       );
     }
 
-    // 4. Customer Sent an Image / PDF / Document
     if (msg.type === "image" || msg.type === "document") {
       const session = userSessions.get(from);
       const activeService =
@@ -2064,7 +1956,6 @@ app.post("/webhook", async (req, res) => {
       );
     }
 
-    // 5. Voice Notes / Stickers / Other Media -> Polite UX Guidance
     return await sendVisualBannerCard(
       from,
       "welcome.png",
@@ -2082,7 +1973,6 @@ app.post("/webhook", async (req, res) => {
   }
 });
 
-// Start Server Immediately & Pre-generate all 12 Studio v6 Custom-Icon Banners in background
 app.listen(PORT, () => {
   console.log(`STAR E-MITRA UX-First Smart AI Bot v6.0 live on port ${PORT}`);
   setTimeout(() => preGenerateAllBanners(), 1500);
