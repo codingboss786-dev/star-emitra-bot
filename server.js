@@ -1,21 +1,19 @@
 /**
  * ============================================================================
- * STAR E-MITRA & CSC CENTER — EXECUTIVE AI & CUSTOM ICON VISUAL BOT (v5.0)
+ * STAR E-MITRA & CSC CENTER — EXECUTIVE AI & CUSTOM ICON VISUAL BOT (v5.1)
  * ============================================================================
  * Shop: STAR E-MITRA & CSC CENTER, Madanganj, Kishangarh (Ajmer, Rajasthan)
  * Owner: Shekh Firoz | Helpline: +91 7849940660
  * Exact Pin: 26.577486, 74.838831 (Plus Code: HRGQ+XGW)
  *
- * Key Upgrades in v5.0:
- *   1. Unique Visual Icon per Service Banner (Rings for Marriage, Smart Card
- *      for PAN/Jan Aadhaar, Briefcase for Jobs, Bank Building, Map Pin, etc.)
- *   2. Structured JSON AI Brain: Automatically detects exact Category, Hindi
- *      Topic Title & Clean WhatsApp Reply for ANY spelling or Hinglish query
- *   3. Dynamic Context-Aware "Apply Now" Flow: Always books the EXACT topic
- *      discussed (Fixes the "Marriage -> Sarkari Naukri" mismatch forever)
- *   4. Official Meta CTA URL Button ("💬 सीधी बात करें") — Zero ugly %E0% URLs
- *   5. Free Live Google News RSS Grounding + Free-Tier Gemini 2.5 Cascade
- *   6. Instant Blue Ticks + Native WhatsApp "Typing..." + Live Map Pin + vCard
+ * Key Upgrades in v5.1:
+ *   1. Restored & Hardened sendServiceResponse() — Instant handling for EVERY
+ *      Button, List Menu Row, Live Location Pin, vCard Contact & Apply Booking
+ *   2. Non-Blocking Fast Banner Engine — Event-loop yielding + in-flight cache
+ *      so WhatsApp webhooks respond in 1-2 seconds with ZERO lag
+ *   3. Strict Meta Cloud API Structural Guards (Button/List length sanitizers,
+ *      auto text-header fallback if CDN image times out, strict fetch timeouts)
+ *   4. Structured JSON AI Brain + Free Live Google News + Dynamic Apply CTA
  * ============================================================================
  */
 
@@ -51,8 +49,11 @@ const SHOP_MAPS_URL = `https://maps.google.com/?q=${SHOP_LAT},${SHOP_LNG}`;
 const SHOP_ADDRESS =
   "Near Bade Ganesh Mandir, Krishnapuri Rd, Patel Nagar, Prithviraj Nagar, Kishangarh, Rajasthan 305801";
 
-// Cache-buster version tag (Forces WhatsApp CDN to load fresh v5.0 custom-icon banners)
-const BANNER_VERSION = "v50";
+// Cache-buster version tag (Forces WhatsApp CDN to load fresh v5.1 custom-icon banners)
+const BANNER_VERSION = "v51";
+
+// Track in-progress banner generations to avoid duplicate CPU work
+const inFlightBanners = new Map();
 
 // Verified Free-Tier Friendly Gemini Model Cascade
 const GEMINI_MODELS = [
@@ -595,138 +596,165 @@ async function generateSingleBanner(key) {
   const outPath = path.join(GENERATED_BANNERS_DIR, `${key}.png`);
   if (fs.existsSync(outPath)) return outPath;
 
-  const W = 1200;
-  const H = 628;
-  const img = new Jimp(W, H, 0x091526ff);
-  const data = img.bitmap.data;
-
-  const [r1, g1, b1] = theme.bg1;
-  const [r2, g2, b2] = theme.bg2;
-  const [ar, ag, ab] = theme.accent;
-
-  const ex = 975;
-  const ey = 262;
-
-  // 1. Diagonal Gradient + Radial Spotlight + Medallion Rings + Official Strips
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const idx = (y * W + x) << 2;
-
-      const t = (x * 0.65 + y * 0.35) / (W * 0.65 + H * 0.35);
-      let r = r1 + (r2 - r1) * t;
-      let g = g1 + (g2 - g1) * t;
-      let b = b1 + (b2 - b1) * t;
-
-      const dx = x - ex;
-      const dy = y - ey;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-
-      if (dist < 390) {
-        const glow = Math.pow(1 - dist / 390, 2.1) * 0.44;
-        r = r * (1 - glow) + ar * glow;
-        g = g * (1 - glow) + ag * glow;
-        b = b * (1 - glow) + ab * glow;
-      }
-
-      // Subtle modern dot pattern on right canvas
-      if (x % 30 === 0 && y % 30 === 0 && x > 740 && y < 520) {
-        r = Math.min(255, r + 26);
-        g = Math.min(255, g + 26);
-        b = Math.min(255, b + 26);
-      }
-
-      // Right Circular Medallion Frame
-      if (dist >= 136 && dist <= 144) {
-        r = ar;
-        g = ag;
-        b = ab;
-      } else if (dist >= 118 && dist <= 122) {
-        r = Math.min(255, ar * 0.8 + 55);
-        g = Math.min(255, ag * 0.8 + 55);
-        b = Math.min(255, ab * 0.8 + 55);
-      } else if (dist < 118) {
-        r = r1 * 0.78;
-        g = g1 * 0.78;
-        b = b1 * 0.78;
-      }
-
-      // Top Official Accent Bar (10px)
-      if (y < 10) {
-        r = ar;
-        g = ag;
-        b = ab;
-      }
-
-      // Bottom Footer Ribbon (y >= 544)
-      if (y >= 544 && y <= 548) {
-        r = ar;
-        g = ag;
-        b = ab;
-      } else if (y > 548) {
-        r = Math.round(r1 * 0.5);
-        g = Math.round(g1 * 0.5);
-        b = Math.round(b1 * 0.5);
-      }
-
-      data[idx] = Math.max(0, Math.min(255, Math.round(r)));
-      data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
-      data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
-      data[idx + 3] = 255;
-    }
+  // Deduplicate concurrent requests for the same banner
+  if (inFlightBanners.has(key)) {
+    return inFlightBanners.get(key);
   }
 
-  // 2. Draw Unique Service Icon Inside the Right Medallion
-  drawThemeIcon(img, key, ex, ey, theme.accent, theme.bg1);
+  const job = (async () => {
+    const W = 1200;
+    const H = 628;
+    const img = new Jimp(W, H, 0x091526ff);
+    const data = img.bitmap.data;
 
-  // 3. Left Accent Bar + Category Pill Badge + High-Contrast Feature Chips
-  drawRoundedRect(img, 40, 62, 12, 444, 6, theme.accent, 1.0, null);
-  drawRoundedRect(img, 74, 64, 520, 44, 22, theme.accent, 0.98, null);
+    const [r1, g1, b1] = theme.bg1;
+    const [r2, g2, b2] = theme.bg2;
+    const [ar, ag, ab] = theme.accent;
 
-  const chipPositions = [74, 326, 578];
-  chipPositions.forEach((cx) => {
-    drawRoundedRect(img, cx, 438, 232, 52, 14, [0, 0, 0], 0.36, theme.accent);
-  });
+    const ex = 975;
+    const ey = 262;
+    const glowMaxSq = 390 * 390;
 
-  // 4. Crisp High-Contrast Typography
-  const fonts = await getFonts();
+    // 1. Diagonal Gradient + Radial Spotlight + Medallion Rings + Official Strips
+    for (let y = 0; y < H; y++) {
+      // Yield frequently so Render's single-core CPU responds to webhooks instantly!
+      if (y % 40 === 0) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
 
-  img.print(fonts.black16, 98, 78, theme.badge);
+      const dy = y - ey;
+      const dySq = dy * dy;
 
-  img.print(fonts.black64, 77, 138, theme.title1);
-  img.print(fonts.white64, 74, 134, theme.title1);
+      for (let x = 0; x < W; x++) {
+        const idx = (y * W + x) << 2;
 
-  img.print(fonts.black64, 77, 210, theme.title2);
-  img.print(fonts.white64, 74, 206, theme.title2);
+        const t = (x * 0.65 + y * 0.35) / (W * 0.65 + H * 0.35);
+        let r = r1 + (r2 - r1) * t;
+        let g = g1 + (g2 - g1) * t;
+        let b = b1 + (b2 - b1) * t;
 
-  drawRoundedRect(img, 74, 294, 260, 6, 3, theme.accent, 1.0, null);
+        const dx = x - ex;
+        const distSq = dx * dx + dySq;
 
-  img.print(fonts.black32, 76, 326, theme.subtitle);
-  img.print(fonts.white32, 74, 324, theme.subtitle);
+        if (distSq < glowMaxSq) {
+          const dist = Math.sqrt(distSq);
+          const glow = Math.pow(1 - dist / 390, 2.1) * 0.44;
+          r = r * (1 - glow) + ar * glow;
+          g = g * (1 - glow) + ag * glow;
+          b = b * (1 - glow) + ab * glow;
 
-  theme.chips.forEach((chipText, idx) => {
-    const cx = chipPositions[idx];
-    img.print(fonts.white16, cx + 22, 456, chipText);
-  });
+          // Right Circular Medallion Frame
+          if (dist >= 136 && dist <= 144) {
+            r = ar;
+            g = ag;
+            b = ab;
+          } else if (dist >= 118 && dist <= 122) {
+            r = Math.min(255, ar * 0.8 + 55);
+            g = Math.min(255, ag * 0.8 + 55);
+            b = Math.min(255, ab * 0.8 + 55);
+          } else if (dist < 118) {
+            r = r1 * 0.78;
+            g = g1 * 0.78;
+            b = b1 * 0.78;
+          }
+        }
 
-  img.print(fonts.white16, 882, 428, theme.emblemTag);
+        // Subtle modern dot pattern on right canvas
+        if (x % 30 === 0 && y % 30 === 0 && x > 740 && y < 520) {
+          r = Math.min(255, r + 26);
+          g = Math.min(255, g + 26);
+          b = Math.min(255, b + 26);
+        }
 
-  img.print(
-    fonts.white16,
-    74,
-    576,
-    "STAR E-MITRA & CSC CENTER   |   NEAR BADE GANESH MANDIR, KISHANGARH   |   CALL: 7849940660"
-  );
+        // Top Official Accent Bar (10px)
+        if (y < 10) {
+          r = ar;
+          g = ag;
+          b = ab;
+        }
 
-  await img.writeAsync(outPath);
-  return outPath;
+        // Bottom Footer Ribbon (y >= 544)
+        if (y >= 544 && y <= 548) {
+          r = ar;
+          g = ag;
+          b = ab;
+        } else if (y > 548) {
+          r = Math.round(r1 * 0.5);
+          g = Math.round(g1 * 0.5);
+          b = Math.round(b1 * 0.5);
+        }
+
+        data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+        data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+        data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+        data[idx + 3] = 255;
+      }
+    }
+
+    // 2. Draw Unique Service Icon Inside the Right Medallion
+    drawThemeIcon(img, key, ex, ey, theme.accent, theme.bg1);
+
+    // 3. Left Accent Bar + Category Pill Badge + High-Contrast Feature Chips
+    drawRoundedRect(img, 40, 62, 12, 444, 6, theme.accent, 1.0, null);
+    drawRoundedRect(img, 74, 64, 520, 44, 22, theme.accent, 0.98, null);
+
+    const chipPositions = [74, 326, 578];
+    chipPositions.forEach((cx) => {
+      drawRoundedRect(img, cx, 438, 232, 52, 14, [0, 0, 0], 0.36, theme.accent);
+    });
+
+    // 4. Crisp High-Contrast Typography
+    const fonts = await getFonts();
+
+    img.print(fonts.black16, 98, 78, theme.badge);
+
+    img.print(fonts.black64, 77, 138, theme.title1);
+    img.print(fonts.white64, 74, 134, theme.title1);
+
+    img.print(fonts.black64, 77, 210, theme.title2);
+    img.print(fonts.white64, 74, 206, theme.title2);
+
+    drawRoundedRect(img, 74, 294, 260, 6, 3, theme.accent, 1.0, null);
+
+    img.print(fonts.black32, 76, 326, theme.subtitle);
+    img.print(fonts.white32, 74, 324, theme.subtitle);
+
+    theme.chips.forEach((chipText, idx) => {
+      const cx = chipPositions[idx];
+      img.print(fonts.white16, cx + 22, 456, chipText);
+    });
+
+    img.print(fonts.white16, 882, 428, theme.emblemTag);
+
+    img.print(
+      fonts.white16,
+      74,
+      576,
+      "STAR E-MITRA & CSC CENTER   |   NEAR BADE GANESH MANDIR, KISHANGARH   |   CALL: 7849940660"
+    );
+
+    // Fast PNG encoding so Meta downloads banners rapidly
+    img.deflateLevel(5);
+    await img.writeAsync(outPath);
+    return outPath;
+  })();
+
+  inFlightBanners.set(key, job);
+  try {
+    return await job;
+  } finally {
+    inFlightBanners.delete(key);
+  }
 }
 
 async function preGenerateAllBanners() {
   try {
     for (const key of Object.keys(BANNER_THEMES)) {
       await generateSingleBanner(key);
+      // Small breather between banners keeps HTTP webhooks 100% responsive
+      await new Promise((resolve) => setTimeout(resolve, 120));
     }
-    console.log("All 12 Studio v5 Custom-Icon Banners are ready!");
+    console.log("All 12 Studio v5.1 Custom-Icon Banners are ready!");
   } catch (err) {
     console.error("Background banner generation warning:", err.message);
   }
@@ -735,6 +763,7 @@ async function preGenerateAllBanners() {
 app.get("/banners/:filename", async (req, res) => {
   try {
     const safeName = path.basename(req.params.filename);
+    res.setHeader("Cache-Control", "public, max-age=86400");
     const customPath = path.join(CUSTOM_BANNERS_DIR, safeName);
     if (fs.existsSync(customPath)) {
       return res.sendFile(customPath);
@@ -967,10 +996,13 @@ const SERVICE_DATA = {
 // 5. WHATSAPP CLOUD API HELPERS (Visual Cards + Official CTA URL Buttons)
 // ============================================================================
 async function callMetaMessagesAPI(payload) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
   try {
     const url = `https://graph.facebook.com/v22.0/${PHONE_NUMBER_ID}/messages`;
     const res = await fetch(url, {
       method: "POST",
+      signal: controller.signal,
       headers: {
         Authorization: `Bearer ${WHATSAPP_TOKEN}`,
         "Content-Type": "application/json",
@@ -986,6 +1018,8 @@ async function callMetaMessagesAPI(payload) {
   } catch (err) {
     console.error("Meta Fetch Error:", err.message);
     return false;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -1013,8 +1047,22 @@ function safeWhatsAppBody(text, maxLen = 1000) {
   return clean + "...";
 }
 
+// Strict Meta Cloud API sanitizer: max 3 buttons, max 20 chars per button title
+function sanitizeReplyButtons(buttons = []) {
+  return buttons.slice(0, 3).map((btn, idx) => ({
+    type: "reply",
+    reply: {
+      id: String(btn?.reply?.id || `btn_${idx}`).slice(0, 250),
+      title: String(btn?.reply?.title || "चुनें").slice(0, 20),
+    },
+  }));
+}
+
 async function sendVisualBannerCard(to, bannerFile, bodyText, buttons) {
-  return callMetaMessagesAPI({
+  const safeButtons = sanitizeReplyButtons(buttons);
+  const safeBody = safeWhatsAppBody(bodyText, 1000);
+
+  const sentWithImage = await callMetaMessagesAPI({
     messaging_product: "whatsapp",
     to,
     type: "interactive",
@@ -1026,11 +1074,28 @@ async function sendVisualBannerCard(to, bannerFile, bodyText, buttons) {
           link: `${BASE_URL}/banners/${bannerFile}?v=${BANNER_VERSION}`,
         },
       },
-      body: { text: safeWhatsAppBody(bodyText, 1000) },
+      body: { text: safeBody },
       footer: { text: `STAR E-MITRA • किशनगढ़ • 📞 ${SHOP_PHONE_DISPLAY}` },
-      action: { buttons },
+      action: { buttons: safeButtons },
     },
   });
+
+  // Safety fallback: If Meta CDN fails to fetch image, deliver clean text-header card immediately!
+  if (!sentWithImage) {
+    return callMetaMessagesAPI({
+      messaging_product: "whatsapp",
+      to,
+      type: "interactive",
+      interactive: {
+        type: "button",
+        header: { type: "text", text: "⭐ STAR E-MITRA • किशनगढ़" },
+        body: { text: safeBody },
+        footer: { text: `STAR E-MITRA • किशनगढ़ • 📞 ${SHOP_PHONE_DISPLAY}` },
+        action: { buttons: safeButtons },
+      },
+    });
+  }
+  return true;
 }
 
 /**
@@ -1175,6 +1240,158 @@ async function sendFullServiceMenu(to, customerName) {
       ]
     );
   }
+}
+
+/**
+ * Central Service Router — Handles EVERY Button Tap, Menu Selection, Apply Flow,
+ * Live Google Maps Pin & Official Contact Card (vCard) cleanly!
+ */
+async function sendServiceResponse(to, actionId, customerName) {
+  const id = (actionId || "menu").trim();
+
+  // 1. Open Full Interactive Digital Menu
+  if (id === "menu") {
+    return await sendFullServiceMenu(to, customerName);
+  }
+
+  // 2. Govt Jobs Quick Board
+  if (id === "jobs") {
+    const prev = userSessions.get(to) || { history: [] };
+    userSessions.set(to, {
+      ...prev,
+      lastCategory: "jobs",
+      lastTopicTitle: "सरकारी नौकरी फॉर्म",
+      lastTopicEn: "Govt Job Form",
+      updatedAt: Date.now(),
+    });
+
+    return await sendVisualBannerCard(to, "jobs.png", buildJobsCardBody(), [
+      { type: "reply", reply: { id: "apply_jobs", title: "📤 आवेदन करें" } },
+      { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
+      { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
+    ]);
+  }
+
+  // 3. Context-Aware "Apply Now" Booking Card (Uses Official Meta CTA URL Button)
+  if (id === "apply_dynamic" || id.startsWith("apply_")) {
+    const session = userSessions.get(to) || {};
+    let categoryKey = "welcome";
+    let topicHi = "ई-मित्र डिजिटल सेवा";
+    let topicEn = "E-Mitra Service";
+
+    if (id === "apply_dynamic") {
+      categoryKey = BANNER_THEMES[session.lastCategory]
+        ? session.lastCategory
+        : "welcome";
+      topicHi =
+        session.lastTopicTitle ||
+        SERVICE_DATA[categoryKey]?.label ||
+        "ई-मित्र डिजिटल सेवा";
+      topicEn =
+        session.lastTopicEn ||
+        SERVICE_DATA[categoryKey]?.enLabel ||
+        "E-Mitra Service";
+    } else {
+      const requestedKey = id.replace(/^apply_/, "");
+      if (requestedKey === "jobs") {
+        categoryKey = "jobs";
+        topicHi = "सरकारी नौकरी फॉर्म";
+        topicEn = "Govt Job Form";
+      } else if (SERVICE_DATA[requestedKey]) {
+        categoryKey = requestedKey;
+        topicHi = SERVICE_DATA[requestedKey].label;
+        topicEn = SERVICE_DATA[requestedKey].enLabel;
+      }
+    }
+
+    const bannerFile = `${categoryKey}.png`;
+    const prefillMessage = `Namaste STAR E-MITRA, mujhe "${topicEn}" ke liye aavedan/jankari karwani hai.`;
+    const waDirectUrl = `https://wa.me/${SHOP_PHONE_WA}?text=${encodeURIComponent(
+      prefillMessage
+    )}`;
+
+    const applyBody =
+      `✅ *आवेदन बुकिंग — ${topicHi}*\n` +
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      `आप घर बैठे आसानी से अपना काम शुरू करवा सकते हैं:\n\n` +
+      `1️⃣ *यहीं दस्तावेज़ भेजें:* अपने आधार कार्ड / मार्कशीट / फोटो की साफ़ तस्वीर इसी चैट में भेजें।\n` +
+      `2️⃣ *सीधी बात करें:* नीचे *"💬 सीधी बात करें"* बटन पर टैप करें या *${SHOP_PHONE_DISPLAY}* पर कॉल करें।\n\n` +
+      `🏪 *सेंटर:* बड़े गणेश मंदिर के पास, कृष्णपुरी रोड, किशनगढ़ _(सुबह 9:00 से रात 8:00)_`;
+
+    return await sendOfficialCtaUrlCard(
+      to,
+      bannerFile,
+      applyBody,
+      "💬 सीधी बात करें",
+      waDirectUrl
+    );
+  }
+
+  // 4. Verified Standard Service Cards (Birth, Marriage, Caste, PAN, Passport/DL, Schemes, Banking, CSC, Contact)
+  const card = SERVICE_DATA[id];
+  if (card) {
+    const prev = userSessions.get(to) || { history: [] };
+    userSessions.set(to, {
+      ...prev,
+      lastCategory: id,
+      lastTopicTitle: card.label,
+      lastTopicEn: card.enLabel,
+      updatedAt: Date.now(),
+    });
+
+    await sendVisualBannerCard(to, card.banner, card.body, card.buttons);
+
+    // For Shop Location / Contact -> Also send Native Google Map Pin + Official Saveable Contact Card!
+    if (id === "contact") {
+      await callMetaMessagesAPI({
+        messaging_product: "whatsapp",
+        to,
+        type: "location",
+        location: {
+          latitude: SHOP_LAT,
+          longitude: SHOP_LNG,
+          name: SHOP_NAME,
+          address: SHOP_ADDRESS,
+        },
+      });
+
+      await callMetaMessagesAPI({
+        messaging_product: "whatsapp",
+        to,
+        type: "contacts",
+        contacts: [
+          {
+            name: {
+              formatted_name: "STAR E-MITRA (Shekh Firoz)",
+              first_name: "STAR E-MITRA",
+              last_name: "Kishangarh",
+            },
+            org: {
+              company: SHOP_NAME,
+              title: "Authorized E-Mitra & CSC Center",
+            },
+            phones: [
+              {
+                phone: `+91 ${SHOP_PHONE_DISPLAY}`,
+                type: "WORK",
+                wa_id: SHOP_PHONE_WA,
+              },
+            ],
+            urls: [
+              {
+                url: SHOP_WEBSITE,
+                type: "WORK",
+              },
+            ],
+          },
+        ],
+      });
+    }
+    return;
+  }
+
+  // 5. Fallback for any unrecognized button ID
+  return await sendFullServiceMenu(to, customerName);
 }
 
 // ============================================================================
@@ -1357,7 +1574,7 @@ async function fetchLiveGoogleNewsContext(userQuestion) {
   if (!needsLiveSearch) return "";
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4000);
+  const timeout = setTimeout(() => controller.abort(), 2500);
 
   try {
     const cleanQuery = `${userQuestion} Rajasthan India latest update 2026`.trim();
@@ -1452,10 +1669,13 @@ async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
 
   for (const model of GEMINI_MODELS) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const aiController = new AbortController();
+    const aiTimeout = setTimeout(() => aiController.abort(), 9000);
 
     try {
       const res = await fetch(endpoint, {
         method: "POST",
+        signal: aiController.signal,
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": GEMINI_API_KEY,
@@ -1469,6 +1689,7 @@ async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
           },
         }),
       });
+      clearTimeout(aiTimeout);
 
       const data = await res.json();
       const rawText = data?.candidates?.[0]?.content?.parts
@@ -1537,6 +1758,7 @@ async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
         data?.error?.message || "Switching to next model"
       );
     } catch (err) {
+      clearTimeout(aiTimeout);
       console.error(`Gemini [${model}] fetch error:`, err.message);
     }
   }
@@ -1548,7 +1770,7 @@ async function askGeminiSmartAssistant(userId, userQuestion, customerName) {
 // 8. EXPRESS ROUTES & META WEBHOOK HANDLER
 // ============================================================================
 app.get("/", (req, res) => {
-  res.send("STAR E-MITRA Executive AI & Custom Icon Bot v5.0 is LIVE!");
+  res.send("STAR E-MITRA Executive AI & Custom Icon Bot v5.1 is LIVE!");
 });
 
 // Preview all 12 Custom-Icon Studio Banners right in your browser
@@ -1615,8 +1837,8 @@ app.post("/webhook", async (req, res) => {
     const from = msg.from;
     const customerName = value?.contacts?.[0]?.profile?.name || "";
 
-    // 1. Instant Blue Ticks + Native WhatsApp "Typing..." Indicator
-    await sendReadAndTyping(msg.id);
+    // 1. Instant Blue Ticks + Native WhatsApp "Typing..." (Non-blocking for zero delay!)
+    sendReadAndTyping(msg.id).catch(() => {});
 
     // 2. Customer Tapped a Menu Item or Quick-Reply Button
     if (msg.type === "interactive") {
@@ -1683,24 +1905,40 @@ app.post("/webhook", async (req, res) => {
     }
 
     // 4. Customer Sent an Image / PDF / Document
-    const session = userSessions.get(from);
-    const activeService =
-      session?.lastTopicTitle ||
-      SERVICE_DATA[session?.lastCategory]?.label ||
-      "ई-मित्र / प्रिंट सेवा";
-    const activeBanner = BANNER_THEMES[session?.lastCategory]
-      ? `${session.lastCategory}.png`
-      : "welcome.png";
+    if (msg.type === "image" || msg.type === "document") {
+      const session = userSessions.get(from);
+      const activeService =
+        session?.lastTopicTitle ||
+        SERVICE_DATA[session?.lastCategory]?.label ||
+        "ई-मित्र / प्रिंट सेवा";
+      const activeBanner = BANNER_THEMES[session?.lastCategory]
+        ? `${session.lastCategory}.png`
+        : "welcome.png";
 
+      return await sendVisualBannerCard(
+        from,
+        activeBanner,
+        `📎 *आपका दस्तावेज़ सफलतापूर्वक प्राप्त हो गया है!*\n` +
+          `━━━━━━━━━━━━━━━━━━━━\n` +
+          `📌 *संबंधित सेवा:* ${activeService}\n\n` +
+          `हमारी टीम आपके दस्तावेज़ की जाँच कर रही है। कृपया अपना *पूरा नाम व मोबाइल नंबर* भी लिख दें, या तुरंत बात करने के लिए *${SHOP_PHONE_DISPLAY}* पर कॉल करें।`,
+        [
+          { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
+          { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
+        ]
+      );
+    }
+
+    // 5. Voice Notes / Stickers / Other Media -> Polite Guidance + Quick Buttons
     return await sendVisualBannerCard(
       from,
-      activeBanner,
-      `📎 *आपका दस्तावेज़ सफलतापूर्वक प्राप्त हो गया है!*\n` +
+      "welcome.png",
+      `🙏 *धन्यवाद ${customerName ? customerName + " जी" : ""}!*\n` +
         `━━━━━━━━━━━━━━━━━━━━\n` +
-        `📌 *संबंधित सेवा:* ${activeService}\n\n` +
-        `हमारी टीम आपके दस्तावेज़ की जाँच कर रही है। कृपया अपना *पूरा नाम व मोबाइल नंबर* भी लिख दें, या तुरंत बात करने के लिए *${SHOP_PHONE_DISPLAY}* पर कॉल करें।`,
+        `कृपया अपना सवाल *लिखकर भेजें* या नीचे दिए *"📋 सभी सेवाएँ"* बटन से अपनी सेवा चुनें। सीधी बात के लिए *${SHOP_PHONE_DISPLAY}* पर कॉल करें।`,
       [
         { type: "reply", reply: { id: "menu", title: "📋 सभी सेवाएँ" } },
+        { type: "reply", reply: { id: "jobs", title: "🔥 सरकारी नौकरी" } },
         { type: "reply", reply: { id: "contact", title: "📍 दुकान लोकेशन" } },
       ]
     );
@@ -1709,8 +1947,8 @@ app.post("/webhook", async (req, res) => {
   }
 });
 
-// Start Server Immediately & Pre-generate all 12 Studio v5 Custom-Icon Banners
+// Start Server Immediately & Pre-generate all 12 Studio v5.1 Custom-Icon Banners in background
 app.listen(PORT, () => {
-  console.log(`STAR E-MITRA Executive AI & Custom Icon Bot v5.0 live on port ${PORT}`);
-  preGenerateAllBanners();
+  console.log(`STAR E-MITRA Executive AI & Custom Icon Bot v5.1 live on port ${PORT}`);
+  setTimeout(() => preGenerateAllBanners(), 1500);
 });
