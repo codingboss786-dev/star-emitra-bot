@@ -1,11 +1,9 @@
 /* =========================================================================
    STAR E-MITRA & SK-Emitra — Enterprise WhatsApp Bot v10.0
-   New in v10.0:
    • AI Voice Note Understanding (Hindi / Hinglish / Marwari Audio -> Instant Reply)
    • AI Vision Document & Job Cutting Reader (Image -> Smart Analysis + Lead Alert)
    • WhatsApp Community Integration (1-Tap Official CTA Button)
-   • PIN-Protected Live Admin Web Dashboard at /dashboard
-   • 1-Click Editable MS Word (.doc) Rate List at /download-price-list.doc
+   • Clean PIN-Protected Live Admin Web Dashboard at /dashboard
    • 35+ Official Services • 14 Studio Banners • Dual-Admin Control • Google Sheets
    ========================================================================= */
 
@@ -2306,7 +2304,6 @@ async function handleVoiceNote(from, msg, session, customerName) {
   }
 
   let finalResult = voiceAi;
-  // If the customer spoke a time-sensitive exam/result/vacancy question, enrich with Live Google News!
   if (voiceAi.needsLiveNews && (voiceAi.searchQuery || voiceAi.transcript)) {
     const q = voiceAi.searchQuery || voiceAi.transcript;
     const news = await researchLive(q).catch(() => []);
@@ -2394,7 +2391,6 @@ async function handleImageMessage(from, msg, session, customerName) {
   session.updatedAt = Date.now();
   pushTurn(from, `[👁️ फ़ोटो] ${caption || vision.summaryForAdmin}`, vision.reply);
 
-  // Always save a lead & alert admins when a customer sends a document or job notification image!
   notifyAdminsAndSaveLead({
     customerWa: from,
     customerName,
@@ -2428,7 +2424,6 @@ async function handleIncomingMessage(value) {
   const session = getSession(from);
 
   try {
-    // 1. Secret Dual-Admin Commands FIRST
     if (msg.type === 'text') {
       const handledByAdmin = await handleAdminCommand(from, msg.text?.body || '');
       if (handledByAdmin) return;
@@ -2436,7 +2431,6 @@ async function handleIncomingMessage(value) {
 
     trackMessageStat(from);
 
-    // 2. Interactive Buttons / Lists
     if (msg.type === 'interactive') {
       const it = msg.interactive || {};
       const id = it.button_reply?.id || it.list_reply?.id || '';
@@ -2447,19 +2441,16 @@ async function handleIncomingMessage(value) {
       }
     }
 
-    // 3. 🎤 Voice Message (Audio AI)
     if (msg.type === 'audio') {
       await handleVoiceNote(from, msg, session, customerName);
       return;
     }
 
-    // 4. 👁️ Image / Notice / Document Photo (Vision AI)
     if (msg.type === 'image') {
       await handleImageMessage(from, msg, session, customerName);
       return;
     }
 
-    // 5. Other Files (PDF Document / Video / Location)
     if (msg.type !== 'text') {
       const cat = session.lastCategory || 'welcome';
       const nameTxt = customerName ? `*${customerName} जी*` : 'मित्र';
@@ -2484,7 +2475,6 @@ async function handleIncomingMessage(value) {
       return;
     }
 
-    // 6. Normal Customer Text
     await handleUserText(from, msg.text?.body || '', session, customerName);
   } catch (e) {
     log('handleIncoming error:', e.message);
@@ -2691,7 +2681,6 @@ async function handleUserText(from, text, session, customerName) {
     return sendServiceCard(from, key);
   }
 
-  // Dynamic Question -> Live News Research + Active 2026 Gemini AI
   let news = [];
   try {
     news = await researchLive(cleanText);
@@ -2718,7 +2707,7 @@ async function handleUserText(from, text, session, customerName) {
 }
 
 /* =========================================================================
-   LIVE ADMIN WEB DASHBOARD (/dashboard) & EDITABLE MS WORD PRICE LIST (.doc)
+   CLEAN LIVE ADMIN WEB DASHBOARD (/dashboard) & MS WORD RATE LIST (.doc)
    ========================================================================= */
 function requireDashboardPin(req, res, next) {
   const pin = String(req.headers['x-admin-pin'] || req.query.pin || '').trim();
@@ -2782,7 +2771,7 @@ app.get('/dashboard', (_req, res) => {
   .sub{font-size:12px;color:#cbd5e1}
   .links{display:flex;gap:8px;flex-wrap:wrap}
   .btn{border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
-  .gold{background:#fbbf24;color:#081730}.green{background:#16a34a;color:#fff}.blue{background:#0284c7;color:#fff}.red{background:#dc2626;color:#fff}.dark{background:#1e293b;color:#e2e8f0;border:1px solid #334155}
+  .gold{background:#fbbf24;color:#081730}.green{background:#16a34a;color:#fff}.red{background:#dc2626;color:#fff}.dark{background:#1e293b;color:#e2e8f0;border:1px solid #334155}
   .wrap{max-width:1200px;margin:24px auto;padding:0 18px}
   .login-box{max-width:380px;margin:80px auto;background:#0f1d36;border:2px solid #fbbf24;border-radius:16px;padding:28px;text-align:center}
   .login-box h2{color:#fbbf24;margin-bottom:8px}
@@ -2810,14 +2799,11 @@ app.get('/dashboard', (_req, res) => {
 </style></head><body>
   <div class="topbar">
     <div>
-      <div class="brand">⭐ STAR E-MITRA &amp; SK-Emitra — Live Dashboard (v10.0)</div>
+      <div class="brand">⭐ STAR E-MITRA &amp; SK-Emitra — Live Dashboard</div>
       <div class="sub">CSC Center • Bank of Baroda BC • IIBF Exam Center • Kishangarh</div>
     </div>
     <div class="links">
-      <a class="btn gold" href="/download-price-list.doc">📄 Word रेट लिस्ट (.doc)</a>
-      <a class="btn blue" href="/qr-poster" target="_blank">🖨️ QR पोस्टर</a>
-      <a class="btn dark" href="/preview-banners" target="_blank">🖼️ 14 बैनर</a>
-      <button class="btn dark" onclick="logout()">🔒 लॉक</button>
+      <button id="logoutBtn" class="btn dark hide" onclick="logout()">🔒 लॉक</button>
     </div>
   </div>
 
@@ -2884,6 +2870,7 @@ app.get('/dashboard', (_req, res) => {
     localStorage.setItem('star_emitra_pin', pin);
     document.getElementById('loginView').classList.add('hide');
     document.getElementById('dashView').classList.remove('hide');
+    document.getElementById('logoutBtn').classList.remove('hide');
     renderData(await res.json());
   }
 
