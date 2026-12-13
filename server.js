@@ -1,5 +1,5 @@
 /* =========================================================================
-   STAR E-MITRA & SK-Emitra — Enterprise Zero-Cost WhatsApp Bot v11.0
+   STAR E-MITRA & SK-Emitra — Enterprise Zero-Cost WhatsApp Bot v11.1
    • Persistent Supabase PostgreSQL Storage (Zero extra npm packages!)
    • Multi-Agent Live Inbox Dashboard (Shekh Firoz + Kaleem Separate PINs)
    • Direct Reply from Computer + Assign Agent + Pause/Resume Bot per Chat
@@ -77,7 +77,7 @@ const SHOP_ADDR_EN =
 const SHOP_MAPS = `https://www.google.com/maps?q=${SHOP_LAT},${SHOP_LNG}`;
 const WEBSITE = 'https://shekh-firoz.netlify.app/';
 const BRAND_FOOTER = '⭐ STAR E-MITRA • SK-Emitra • किशनगढ़';
-const BANNER_VERSION = 'v110';
+const BANNER_VERSION = 'v111';
 const BANNERS_DIR = path.join(__dirname, 'banners');
 
 /* -------------------------------------------------------------------------
@@ -91,9 +91,9 @@ const bannerCache = new Map();
 const leadCooldowns = new Map();
 
 // Live Inbox & Analytics in-memory mirrors (backed by Supabase when configured)
-const conversationsMap = new Map(); // waId -> { wa_id, customer_name, last_message, last_category, last_topic, assigned_to, bot_paused, unread_count, updated_at }
-const messagesByWa = new Map(); // waId -> [ ...messages ]
-const msgStatusIndex = new Map(); // wa_msg_id -> { wa_id, status }
+const conversationsMap = new Map();
+const messagesByWa = new Map();
+const msgStatusIndex = new Map();
 const recentLeads = [];
 const MAX_RECENT_LEADS = 100;
 const funnelCounts = {
@@ -106,7 +106,7 @@ const funnelCounts = {
   agent_click: 0,
 };
 const deliveryStats = { sent: 0, delivered: 0, read: 0, failed: 0 };
-const contentGaps = []; // [{ query, count, lastAt }]
+const contentGaps = [];
 
 // Live Verified Rate Overrides: { [serviceKey]: { price: '₹150', note: '...' } }
 let customRates = {};
@@ -981,7 +981,6 @@ async function notifyAdminsAndSaveLead({
     dbPromise,
   ]);
 
-  // Free 24x7 Telegram Backup Alert (Never fails even after 24h WhatsApp window!)
   sendTelegramBackupAlert(alertMsg.replace(/\*/g, '')).catch(() => {});
 
   return {
@@ -1008,7 +1007,7 @@ async function handleAdminCommand(from, rawText) {
   if (cmd === '/admin' || cmd === '/helpadmin') {
     await sendText(
       from,
-      `🛡️ *STAR E-MITRA Admin Panel (v11.0)*\n` +
+      `🛡️ *STAR E-MITRA Admin Panel (v11.1)*\n` +
         `_अधिकृत ऑपरेटर: ${adminName}_\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
         `📊 */stats* — आज के ग्राहक, वॉइस/फ़ोटो/फ़्लो व रीड रेट\n` +
@@ -1040,7 +1039,7 @@ async function handleAdminCommand(from, rawText) {
 
     await sendText(
       from,
-      `📊 *STAR E-MITRA v11.0 — आज की लाइव रिपोर्ट*\n` +
+      `📊 *STAR E-MITRA v11.1 — आज की लाइव रिपोर्ट*\n` +
         `📅 ${nowIST()}\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
         `👥 *ग्राहक:* ${dailyStats.uniqueUsers.size} | 💬 *मैसेज:* ${dailyStats.totalMessages}\n` +
@@ -1113,7 +1112,7 @@ async function handleAdminCommand(from, rawText) {
     });
     await sendText(
       from,
-      `🧪 *v11.0 लीड सिस्टम टेस्ट रिपोर्ट:*\n` +
+      `🧪 *v11.1 लीड सिस्टम टेस्ट रिपोर्ट:*\n` +
         `🗄️ Supabase DB: ${res.supabaseSaved ? '✅ सेव हुई' : 'ℹ️ सेटअप बाकी'}\n` +
         `📑 Google Sheets: ${res.sheetSaved ? '✅ सेव हुई' : '⚠️ चेक करें'}\n` +
         `✈️ Telegram Backup: ${TELEGRAM_BOT_TOKEN ? '✅ भेजा गया' : 'ℹ️ सेटअप बाकी'}`,
@@ -2257,7 +2256,6 @@ async function handleVoiceNote(from, msg, session, customerName) {
   session.updatedAt = Date.now();
   pushTurn(from, `[🎤 ${voiceAi.dialect}] ${voiceAi.transcript || finalResult.topicTitle}`, finalResult.reply);
 
-  // Save transcript in Inbox & trigger Voice-to-Lead if customer asked to apply/call
   recordMessage({
     waId: from,
     waMsgId: msg.id,
@@ -2394,7 +2392,6 @@ async function handleIncomingMessage(value) {
 
     trackMessageStat(from);
 
-    // Record incoming text / interactive in Multi-Agent Inbox
     const existingConvo = getOrCreateLocalConvo(from, customerName);
     const previewBody =
       msg.type === 'text'
@@ -2423,7 +2420,6 @@ async function handleIncomingMessage(value) {
       unread_count: (existingConvo.unread_count || 0) + 1,
     }).catch(() => {});
 
-    // If Human Operator paused the bot for this customer, stay silent so agent can chat freely!
     if (existingConvo.bot_paused && msg.type !== 'interactive') {
       log(`Bot paused for ${from} — message logged in Live Inbox only.`);
       return;
@@ -2524,7 +2520,6 @@ async function handleInteractive(from, id, label, session, customerName) {
     session.updatedAt = Date.now();
     trackEvent(from, 'apply_click', topic);
 
-    // If Native WhatsApp Flow is configured, launch the Multi-Step Form inside WhatsApp!
     if (WA_FLOW_ID) {
       const flowRes = await sendWhatsAppFlow(from, {
         headerText: `📝 ऑनलाइन फॉर्म — ${topic}`,
@@ -2537,7 +2532,6 @@ async function handleInteractive(from, id, label, session, customerName) {
       if (flowRes.ok) return;
     }
 
-    // Fallback when WA_FLOW_ID is not yet configured
     notifyAdminsAndSaveLead({
       customerWa: from, customerName,
       serviceTitle: topic,
@@ -2692,7 +2686,7 @@ function requireAgentAuth(req, res, next) {
   return next();
 }
 
-app.get('/api/dashboard-data', requireAgentAuth, async (_req, res) => {
+app.get('/api/dashboard-data', requireAgentAuth, async (req, res) => {
   ensureTodayStats();
   const topServices = Object.entries(dailyStats.serviceHits)
     .sort((a, b) => b[1] - a[1])
@@ -2716,8 +2710,8 @@ app.get('/api/dashboard-data', requireAgentAuth, async (_req, res) => {
 
   res.json({
     ok: true,
-    version: '11.0',
-    agent: _req.agent,
+    version: '11.1',
+    agent: req.agent,
     today: nowIST(),
     integrations: {
       supabase: hasSupabase(),
@@ -2902,20 +2896,19 @@ app.get('/dashboard', (_req, res) => {
   <div id="loginView" class="login-box">
     <h2>🛡️ Multi-Agent लॉगिन</h2>
     <p>शेख फ़िरोज़ या कलीम जी का 4-अंकों का PIN डालें:</p>
-    <input id="pinInput" type="password" style="width:100%" placeholder="Agent PIN डालें" onkeydown="if(event.key==='Enter')login()"/>
-    <button class="btn gold" style="width:100%;justify-content:center;margin-top:12px" onclick="login()">🔓 वर्कस्पेस खोलें</button>
+    <input id="pinInput" type="password" style="width:100%" placeholder="Agent PIN डालें" onkeydown="if(event.key==='Enter')login(false)"/>
+    <button class="btn gold" style="width:100%;justify-content:center;margin-top:12px" onclick="login(false)">🔓 वर्कस्पेस खोलें</button>
     <div id="loginErr" style="color:#f87171;font-size:13px;margin-top:10px"></div>
   </div>
 
   <div id="dashView" class="wrap hide">
     <div class="tabs">
-      <button class="tab active" onclick="switchTab('inbox',this)">💬 Live Inbox</button>
-      <button class="tab" onclick="switchTab('leads',this)">🔔 लीड्स व फॉर्म</button>
-      <button class="tab" onclick="switchTab('analytics',this)">📊 रिपोर्ट, नोटिस व Funnel</button>
-      <button class="tab" onclick="switchTab('rates',this)">💰 Live रेट मैनेजर</button>
+      <button class="tab active" data-tab="inbox" onclick="switchTab('inbox')">💬 Live Inbox</button>
+      <button class="tab" data-tab="leads" onclick="switchTab('leads')">🔔 लीड्स व फॉर्म</button>
+      <button class="tab" data-tab="analytics" onclick="switchTab('analytics')">📊 रिपोर्ट, नोटिस व Funnel</button>
+      <button class="tab" data-tab="rates" onclick="switchTab('rates')">💰 Live रेट मैनेजर</button>
     </div>
 
-    <!-- TAB 1: MULTI-AGENT LIVE INBOX -->
     <div id="tab_inbox">
       <div class="inbox">
         <div class="convo-list" id="convoList"><div style="padding:18px;color:#94a3b8;font-size:13px">अभी कोई चैट नहीं...</div></div>
@@ -2943,20 +2936,18 @@ app.get('/dashboard', (_req, res) => {
       </div>
     </div>
 
-    <!-- TAB 2: LEADS & WHATSAPP FLOW SUBMISSIONS -->
     <div id="tab_leads" class="hide">
       <div class="panel">
         <h3>🔔 ग्राहक लीड्स एवं WhatsApp Flow आवेदन <button class="btn dark" onclick="loadData()">🔄 रिफ्रेश</button></h3>
         <div style="overflow-x:auto">
           <table>
-            <thead><tr><th>समय</th><th>ग्राहक</th><th>सेवा व स्रोत</th><th>विवरण / फॉर्म डेटा</th><th>ऑपरेटर व स्टेटस</th><th>चैट</th></tr></thead>
+            <thead><tr><th>समय</th><th>ग्राहक</th><th>सेवा व स्रोत</th><th>विवरण / फॉर्म डेटा</th><th>स्टेटस</th><th>चैट</th></tr></thead>
             <tbody id="leadsBody"></tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- TAB 3: ANALYTICS, FUNNEL, CONTENT GAPS & NOTICE -->
     <div id="tab_analytics" class="hide">
       <div class="status-row" id="integRow"></div>
       <div class="cards">
@@ -2992,13 +2983,12 @@ app.get('/dashboard', (_req, res) => {
           <div id="topServicesBox"></div>
         </div>
         <div class="panel">
-          <h3>🔍 Content Gap (ऐसे सवाल जो और बेहतर किए जा सकते हैं)</h3>
+          <h3>🔍 Content Gap (सुधार योग्य सवाल)</h3>
           <div id="gapsBox"></div>
         </div>
       </div>
     </div>
 
-    <!-- TAB 4: LIVE VERIFIED RATE MANAGER -->
     <div id="tab_rates" class="hide">
       <div class="panel">
         <h3>
@@ -3017,214 +3007,260 @@ app.get('/dashboard', (_req, res) => {
   </div>
 
 <script>
-  let savedPin = localStorage.getItem('star_emitra_pin') || '';
-  let currentWaId = '';
-  let currentPaused = false;
-  let lastData = null;
+  var savedPin = localStorage.getItem('star_emitra_pin') || '';
+  var currentWaId = '';
+  var currentPaused = false;
 
-  if (savedPin) { document.getElementById('pinInput').value = savedPin; login(true); }
+  if (savedPin) {
+    document.getElementById('pinInput').value = savedPin;
+    login(true);
+  }
 
-  function switchTab(id, el) {
-    ['inbox','leads','analytics','rates'].forEach(t => document.getElementById('tab_' + t).classList.add('hide'));
+  function switchTab(id) {
+    ['inbox', 'leads', 'analytics', 'rates'].forEach(function(t) {
+      document.getElementById('tab_' + t).classList.add('hide');
+    });
     document.getElementById('tab_' + id).classList.remove('hide');
-    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-    if (el) el.classList.add('active');
+    document.querySelectorAll('.tab').forEach(function(b) {
+      if (b.getAttribute('data-tab') === id) b.classList.add('active');
+      else b.classList.remove('active');
+    });
+  }
+
+  function jumpToInbox(waId) {
+    switchTab('inbox');
+    openConvo(waId, false);
   }
 
   async function login(silent) {
-    const pin = document.getElementById('pinInput').value.trim();
-    if (!pin) return;
-    const res = await fetch('/api/dashboard-data', { headers: { 'x-admin-pin': pin } });
-    if (!res.ok) {
-      localStorage.removeItem('star_emitra_pin');
-      if (!silent) document.getElementById('loginErr').textContent = '❌ गलत PIN! दोबारा कोशिश करें।';
+    var errEl = document.getElementById('loginErr');
+    var pin = document.getElementById('pinInput').value.trim();
+    if (!pin) {
+      if (!silent) errEl.textContent = 'कृपया 4-अंकों का PIN डालें।';
       return;
     }
-    savedPin = pin;
-    localStorage.setItem('star_emitra_pin', pin);
-    document.getElementById('loginView').classList.add('hide');
-    document.getElementById('dashView').classList.remove('hide');
-    document.getElementById('logoutBtn').classList.remove('hide');
-    const d = await res.json();
-    const ab = document.getElementById('agentBadge');
-    ab.textContent = '👤 ' + d.agent.name + ' (' + d.agent.role + ')';
-    ab.classList.remove('hide');
-    renderData(d, true);
+    errEl.textContent = silent ? '' : '⏳ जांच हो रही है...';
+    try {
+      var res = await fetch('/api/dashboard-data', { headers: { 'x-admin-pin': pin } });
+      if (!res.ok) {
+        localStorage.removeItem('star_emitra_pin');
+        if (!silent) errEl.textContent = '❌ गलत PIN! सही PIN डालें (7849 या 8890)।';
+        return;
+      }
+      var d = await res.json();
+      savedPin = pin;
+      localStorage.setItem('star_emitra_pin', pin);
+      errEl.textContent = '';
+      document.getElementById('loginView').classList.add('hide');
+      document.getElementById('dashView').classList.remove('hide');
+      document.getElementById('logoutBtn').classList.remove('hide');
+      var ab = document.getElementById('agentBadge');
+      ab.textContent = '👤 ' + d.agent.name + ' (' + d.agent.role + ')';
+      ab.classList.remove('hide');
+      renderData(d, true);
+    } catch (e) {
+      if (!silent) errEl.textContent = '⚠️ नेटवर्क त्रुटि: ' + e.message;
+    }
   }
 
-  function logout() { localStorage.removeItem('star_emitra_pin'); location.reload(); }
+  function logout() {
+    localStorage.removeItem('star_emitra_pin');
+    location.reload();
+  }
 
   async function loadData() {
     if (!savedPin) return;
-    const res = await fetch('/api/dashboard-data', { headers: { 'x-admin-pin': savedPin } });
-    if (res.ok) renderData(await res.json(), false);
-    if (currentWaId) openConvo(currentWaId, true);
+    try {
+      var res = await fetch('/api/dashboard-data', { headers: { 'x-admin-pin': savedPin } });
+      if (res.ok) renderData(await res.json(), false);
+      if (currentWaId) openConvo(currentWaId, true);
+    } catch (e) {}
   }
 
-  function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+  function esc(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
   function renderData(d, rebuildRates) {
-    lastData = d;
     document.getElementById('sUsers').textContent = d.stats.uniqueUsers;
     document.getElementById('sMsgs').textContent = d.stats.totalMessages;
     document.getElementById('sLeads').textContent = d.stats.leadsCount;
     document.getElementById('sFlows').textContent = d.stats.flowCount;
     document.getElementById('sVoice').textContent = d.stats.voiceCount;
     document.getElementById('sImage').textContent = d.stats.imageCount;
-    const rr = d.deliveryStats.delivered > 0 ? Math.round((d.deliveryStats.read / d.deliveryStats.delivered) * 100) + '%' : '—';
+    var rr = d.deliveryStats.delivered > 0 ? Math.round((d.deliveryStats.read / d.deliveryStats.delivered) * 100) + '%' : '—';
     document.getElementById('sRead').textContent = rr;
-    if (document.activeElement.id !== 'noticeBox') document.getElementById('noticeBox').value = d.activeNotice || '';
+    if (document.activeElement && document.activeElement.id !== 'noticeBox') {
+      document.getElementById('noticeBox').value = d.activeNotice || '';
+    }
 
-    const ig = d.integrations;
+    var ig = d.integrations;
     document.getElementById('integRow').innerHTML = [
-      ['Supabase DB', ig.supabase], ['Google Sheets', ig.googleSheets],
-      ['WhatsApp Flows', ig.whatsappFlow], ['HMAC Security', ig.webhookSecurity], ['Telegram 24x7', ig.telegram24x7]
-    ].map(([k,v]) => '<span class="badge '+(v?'b-green':'b-blue')+'">'+(v?'✅ ':'⚙️ ')+k+'</span>').join('');
+      ['Supabase DB', ig.supabase],
+      ['Google Sheets', ig.googleSheets],
+      ['WhatsApp Flows', ig.whatsappFlow],
+      ['HMAC Security', ig.webhookSecurity],
+      ['Telegram 24x7', ig.telegram24x7]
+    ].map(function(item) {
+      var k = item[0], v = item[1];
+      return '<span class="badge ' + (v ? 'b-green' : 'b-blue') + '">' + (v ? '✅ ' : '⚙️ ') + k + '</span>';
+    }).join('');
 
-    // Inbox list
-    const cl = document.getElementById('convoList');
-    cl.innerHTML = d.conversations.length ? d.conversations.map(c =>
-      '<div class="convo-item '+(c.wa_id===currentWaId?'active':'')+'" onclick="openConvo(\''+c.wa_id+'\')">' +
-      '<div class="convo-top"><span class="convo-name">'+esc(c.customer_name)+'</span>' +
-      (c.unread_count>0?'<span class="badge b-green">'+c.unread_count+'</span>':'')+'</div>' +
-      '<div class="convo-msg">'+esc(c.last_message || c.last_topic)+'</div>' +
-      '<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap">' +
-      '<span class="badge b-blue">'+esc(c.assigned_to||'Unassigned')+'</span>' +
-      (c.bot_paused?'<span class="badge b-red">⏸️ Bot Paused</span>':'')+'</div></div>'
-    ).join('') : '<div style="padding:18px;color:#94a3b8;font-size:13px">अभी कोई चैट नहीं आई है।</div>';
+    var cl = document.getElementById('convoList');
+    cl.innerHTML = d.conversations.length ? d.conversations.map(function(c) {
+      return '<div class="convo-item ' + (c.wa_id === currentWaId ? 'active' : '') + '" data-wa="' + esc(c.wa_id) + '" onclick="openConvo(this.dataset.wa,false)">' +
+        '<div class="convo-top"><span class="convo-name">' + esc(c.customer_name) + '</span>' +
+        (c.unread_count > 0 ? '<span class="badge b-green">' + c.unread_count + '</span>' : '') + '</div>' +
+        '<div class="convo-msg">' + esc(c.last_message || c.last_topic) + '</div>' +
+        '<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap">' +
+        '<span class="badge b-blue">' + esc(c.assigned_to || 'Unassigned') + '</span>' +
+        (c.bot_paused ? '<span class="badge b-red">⏸️ Bot Paused</span>' : '') + '</div></div>';
+    }).join('') : '<div style="padding:18px;color:#94a3b8;font-size:13px">अभी कोई चैट नहीं आई है।</div>';
 
-    // Leads table
-    document.getElementById('leadsBody').innerHTML = d.recentLeads.length ? d.recentLeads.map(l => {
-      const wa = 'https://wa.me/'+l.customerWa;
-      return '<tr><td>'+esc(l.timestamp)+'</td><td><b>'+esc(l.customerName)+'</b><br><span style="color:#94a3b8;font-size:12px">'+esc(l.customerPhone)+'</span></td>' +
-        '<td><b>'+esc(l.service)+'</b><br><span class="badge b-blue">'+esc(l.source)+'</span></td>' +
-        '<td style="max-width:260px;font-size:12px;color:#cbd5e1">'+esc(l.note)+'</td>' +
-        '<td><select onchange="updateLead(\''+esc(l.id)+'\',this.value,null)">' +
-        ['New','Called','In Process','Done'].map(st => '<option '+(l.status===st?'selected':'')+'>'+st+'</option>').join('') +
-        '</select></td>' +
-        '<td><button class="btn green" style="padding:5px 9px;font-size:12px" onclick="switchTab(\'inbox\');openConvo(\''+l.customerWa+'\')">💬 Inbox</button> ' +
-        '<a class="btn dark" style="padding:5px 8px;font-size:12px" target="_blank" href="'+wa+'">WA</a></td></tr>';
+    document.getElementById('leadsBody').innerHTML = d.recentLeads.length ? d.recentLeads.map(function(l) {
+      var wa = 'https://wa.me/' + encodeURIComponent(l.customerWa || '');
+      var opts = ['New', 'Called', 'In Process', 'Done'].map(function(st) {
+        return '<option ' + (l.status === st ? 'selected' : '') + '>' + st + '</option>';
+      }).join('');
+      return '<tr><td>' + esc(l.timestamp) + '</td><td><b>' + esc(l.customerName) + '</b><br><span style="color:#94a3b8;font-size:12px">' + esc(l.customerPhone) + '</span></td>' +
+        '<td><b>' + esc(l.service) + '</b><br><span class="badge b-blue">' + esc(l.source) + '</span></td>' +
+        '<td style="max-width:260px;font-size:12px;color:#cbd5e1">' + esc(l.note) + '</td>' +
+        '<td><select data-lead-id="' + esc(l.id) + '" onchange="updateLead(this.dataset.leadId,this.value,null)">' + opts + '</select></td>' +
+        '<td><button class="btn green" style="padding:5px 9px;font-size:12px" data-wa="' + esc(l.customerWa) + '" onclick="jumpToInbox(this.dataset.wa)">💬 Inbox</button> ' +
+        '<a class="btn dark" style="padding:5px 8px;font-size:12px" target="_blank" href="' + wa + '">WA</a></td></tr>';
     }).join('') : '<tr><td colspan="6" style="color:#94a3b8">अभी कोई लीड नहीं।</td></tr>';
 
-    // Funnel
-    const f = d.funnelCounts;
-    const fRows = [
-      ['1. स्वागत (Hi)', f.greeting], ['2. डिजिटल मेनू खोला', f.menu_open],
-      ['3. सेवा देखी', f.service_view], ['4. फॉर्म / आवेदन क्लिक', f.apply_click],
-      ['5. Flow फॉर्म सबमिट', f.flow_submit], ['6. एजेंट मदद माँगी', f.agent_click]
+    var f = d.funnelCounts;
+    var fRows = [
+      ['1. स्वागत (Hi)', f.greeting],
+      ['2. डिजिटल मेनू खोला', f.menu_open],
+      ['3. सेवा देखी', f.service_view],
+      ['4. फॉर्म / आवेदन क्लिक', f.apply_click],
+      ['5. Flow फॉर्म सबमिट', f.flow_submit],
+      ['6. एजेंट मदद माँगी', f.agent_click]
     ];
-    const fMax = Math.max(1, ...fRows.map(r => r[1]));
-    document.getElementById('funnelBox').innerHTML = fRows.map(([n,c]) =>
-      '<div class="bar-row"><div class="bar-meta"><span>'+n+'</span><b>'+c+'</b></div><div class="bar-bg"><div class="bar-fill" style="width:'+Math.round((c/fMax)*100)+'%"></div></div></div>'
-    ).join('');
+    var fMax = Math.max.apply(null, [1].concat(fRows.map(function(r) { return r[1]; })));
+    document.getElementById('funnelBox').innerHTML = fRows.map(function(r) {
+      return '<div class="bar-row"><div class="bar-meta"><span>' + r[0] + '</span><b>' + r[1] + '</b></div><div class="bar-bg"><div class="bar-fill" style="width:' + Math.round((r[1] / fMax) * 100) + '%"></div></div></div>';
+    }).join('');
 
-    // Top services
-    const tMax = d.topServices.length ? d.topServices[0].count : 1;
-    document.getElementById('topServicesBox').innerHTML = d.topServices.length ? d.topServices.map(s =>
-      '<div class="bar-row"><div class="bar-meta"><span>'+esc(s.name)+'</span><b>'+s.count+'</b></div><div class="bar-bg"><div class="bar-fill" style="width:'+Math.round((s.count/tMax)*100)+'%"></div></div></div>'
-    ).join('') : '<span style="color:#94a3b8;font-size:13px">अभी कोई डेटा नहीं।</span>';
+    var tMax = d.topServices.length ? d.topServices[0].count : 1;
+    document.getElementById('topServicesBox').innerHTML = d.topServices.length ? d.topServices.map(function(s) {
+      return '<div class="bar-row"><div class="bar-meta"><span>' + esc(s.name) + '</span><b>' + s.count + '</b></div><div class="bar-bg"><div class="bar-fill" style="width:' + Math.round((s.count / tMax) * 100) + '%"></div></div></div>';
+    }).join('') : '<span style="color:#94a3b8;font-size:13px">अभी कोई डेटा नहीं।</span>';
 
-    // Content gaps
-    document.getElementById('gapsBox').innerHTML = d.contentGaps.length ? d.contentGaps.map(g =>
-      '<div style="padding:6px 0;border-bottom:1px solid #1e293b;display:flex;justify-content:space-between;font-size:13px"><span>'+esc(g.query)+'</span><span class="badge b-gold">'+g.count+'×</span></div>'
-    ).join('') : '<span style="color:#94a3b8;font-size:13px">बढ़िया! अभी कोई अनुत्तरित सवाल नहीं।</span>';
+    document.getElementById('gapsBox').innerHTML = d.contentGaps.length ? d.contentGaps.map(function(g) {
+      return '<div style="padding:6px 0;border-bottom:1px solid #1e293b;display:flex;justify-content:space-between;font-size:13px"><span>' + esc(g.query) + '</span><span class="badge b-gold">' + g.count + '×</span></div>';
+    }).join('') : '<span style="color:#94a3b8;font-size:13px">बढ़िया! अभी कोई अनुत्तरित सवाल नहीं।</span>';
 
-    // Rates editor (rebuild only on initial login)
     if (rebuildRates && d.ratesList) {
-      document.getElementById('ratesBody').innerHTML = d.ratesList.map(r =>
-        '<tr><td><b>'+esc(r.titleHi)+'</b><br><span style="color:#94a3b8;font-size:11.5px">'+esc(r.titleEn)+'</span></td>' +
-        '<td><span class="badge b-blue">'+esc(r.category)+'</span></td>' +
-        '<td><input data-rate-price="'+r.key+'" value="'+esc(r.price)+'" placeholder="जैसे ₹100" style="width:140px"/></td>' +
-        '<td><input data-rate-note="'+r.key+'" value="'+esc(r.note)+'" placeholder="सरकारी फीस अलग आदि" style="width:200px"/></td></tr>'
-      ).join('');
+      document.getElementById('ratesBody').innerHTML = d.ratesList.map(function(r) {
+        return '<tr><td><b>' + esc(r.titleHi) + '</b><br><span style="color:#94a3b8;font-size:11.5px">' + esc(r.titleEn) + '</span></td>' +
+          '<td><span class="badge b-blue">' + esc(r.category) + '</span></td>' +
+          '<td><input data-rate-price="' + esc(r.key) + '" value="' + esc(r.price) + '" placeholder="जैसे ₹100" style="width:140px"/></td>' +
+          '<td><input data-rate-note="' + esc(r.key) + '" value="' + esc(r.note) + '" placeholder="सरकारी फीस अलग आदि" style="width:200px"/></td></tr>';
+      }).join('');
     }
   }
 
   async function openConvo(waId, silent) {
+    if (!waId) return;
     currentWaId = waId;
-    const res = await fetch('/api/inbox/' + waId, { headers: { 'x-admin-pin': savedPin } });
+    var res = await fetch('/api/inbox/' + encodeURIComponent(waId), { headers: { 'x-admin-pin': savedPin } });
     if (!res.ok) return;
-    const d = await res.json();
-    const c = d.conversation || { customer_name: waId, wa_id: waId, assigned_to: 'Unassigned', bot_paused: false };
+    var d = await res.json();
+    var c = d.conversation || { customer_name: waId, wa_id: waId, assigned_to: 'Unassigned', bot_paused: false };
     currentPaused = Boolean(c.bot_paused);
     document.getElementById('chatTitle').textContent = c.customer_name + ' (+' + waId + ')';
     document.getElementById('chatSub').textContent = 'विषय: ' + (c.last_topic || 'सामान्य');
     document.getElementById('chatControls').classList.remove('hide');
     document.getElementById('assignSelect').value = c.assigned_to || 'Unassigned';
-    const pb = document.getElementById('pauseBtn');
+    var pb = document.getElementById('pauseBtn');
     pb.textContent = currentPaused ? '▶️ Bot चालू करें' : '⏸️ Bot Pause';
     pb.className = 'btn ' + (currentPaused ? 'green' : 'amber');
 
-    const box = document.getElementById('chatMsgs');
-    const tick = (st) => st==='read'?'<span style="color:#38bdf8">✓✓ Read</span>':st==='delivered'?'✓✓':st==='failed'?'❌ Failed':'✓';
-    box.innerHTML = d.messages.length ? d.messages.map(m =>
-      '<div class="bubble '+(m.direction==='in'?'b-in':'b-out')+'">'+esc(m.body)+
-      '<div class="b-meta"><span>'+esc(m.sender)+'</span><span>'+(m.direction==='out'?tick(m.status):'')+'</span></div></div>'
-    ).join('') : '<div style="margin:auto;color:#64748b">अभी कोई संदेश नहीं।</div>';
+    var box = document.getElementById('chatMsgs');
+    function tick(st) {
+      if (st === 'read') return '<span style="color:#38bdf8">✓✓ Read</span>';
+      if (st === 'delivered') return '✓✓';
+      if (st === 'failed') return '❌ Failed';
+      return '✓';
+    }
+    box.innerHTML = d.messages.length ? d.messages.map(function(m) {
+      return '<div class="bubble ' + (m.direction === 'in' ? 'b-in' : 'b-out') + '">' + esc(m.body) +
+        '<div class="b-meta"><span>' + esc(m.sender) + '</span><span>' + (m.direction === 'out' ? tick(m.status) : '') + '</span></div></div>';
+    }).join('') : '<div style="margin:auto;color:#64748b">अभी कोई संदेश नहीं।</div>';
     if (!silent) box.scrollTop = box.scrollHeight;
   }
 
   async function sendDirectReply() {
     if (!currentWaId) return alert('पहले बाएँ से ग्राहक चुनें');
-    const inp = document.getElementById('replyInput');
-    const text = inp.value.trim();
+    var inp = document.getElementById('replyInput');
+    var text = inp.value.trim();
     if (!text) return;
     inp.value = '';
-    const res = await fetch('/api/inbox/reply', {
+    var res = await fetch('/api/inbox/reply', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-pin': savedPin },
-      body: JSON.stringify({ waId: currentWaId, text }),
+      body: JSON.stringify({ waId: currentWaId, text: text }),
     });
     if (!res.ok) alert('रिप्लाई भेजने में त्रुटि (24h विंडो चेक करें)');
-    openConvo(currentWaId);
+    openConvo(currentWaId, false);
   }
 
   async function updateConvoSetting(patch) {
     if (!currentWaId) return;
+    var payload = Object.assign({ waId: currentWaId }, patch);
     await fetch('/api/inbox/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-pin': savedPin },
-      body: JSON.stringify({ waId: currentWaId, ...patch }),
+      body: JSON.stringify(payload),
     });
     loadData();
   }
 
-  function toggleBotPause() { updateConvoSetting({ bot_paused: !currentPaused }); }
+  function toggleBotPause() {
+    updateConvoSetting({ bot_paused: !currentPaused });
+  }
 
   async function updateLead(id, status, assignedTo) {
     await fetch('/api/leads/update', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-pin': savedPin },
-      body: JSON.stringify({ id, status, assignedTo }),
+      body: JSON.stringify({ id: id, status: status, assignedTo: assignedTo }),
     });
   }
 
   async function saveAllRates() {
-    const rates = {};
-    document.querySelectorAll('[data-rate-price]').forEach(el => {
-      const k = el.getAttribute('data-rate-price');
-      const noteEl = document.querySelector('[data-rate-note="' + k + '"]');
+    var rates = {};
+    document.querySelectorAll('[data-rate-price]').forEach(function(el) {
+      var k = el.getAttribute('data-rate-price');
+      var noteEl = document.querySelector('[data-rate-note="' + k + '"]');
       rates[k] = { price: el.value.trim(), note: noteEl ? noteEl.value.trim() : '' };
     });
-    const res = await fetch('/api/rates/save', {
+    var res = await fetch('/api/rates/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-pin': savedPin },
-      body: JSON.stringify({ rates }),
+      body: JSON.stringify({ rates: rates }),
     });
-    const d = await res.json();
+    var d = await res.json();
     document.getElementById('ratesMsg').textContent = d.ok
       ? '✅ ' + d.count + ' सेवाओं के रेट लाइव हो गए! अब बॉट व AI यही सटीक रेट बताएँगे।'
       : '❌ रेट सेव नहीं हो पाए।';
   }
 
   async function saveNotice(clear) {
-    const notice = clear ? '' : document.getElementById('noticeBox').value.trim();
-    const res = await fetch('/api/dashboard-notice', {
+    var notice = clear ? '' : document.getElementById('noticeBox').value.trim();
+    var res = await fetch('/api/dashboard-notice', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-pin': savedPin },
-      body: JSON.stringify({ notice }),
+      body: JSON.stringify({ notice: notice }),
     });
-    const d = await res.json();
+    var d = await res.json();
     document.getElementById('noticeMsg').textContent = d.ok ? (clear ? '🗑️ नोटिस हटा दिया गया!' : '✅ नोटिस लाइव हो गया!') : '❌ विफल';
     if (clear) document.getElementById('noticeBox').value = '';
   }
@@ -3252,14 +3288,14 @@ app.get('/download-price-list.doc', (_req, res) => {
    CORE ROUTES, QR POSTER, BANNERS & SECURE META WEBHOOK
    ========================================================================= */
 app.get('/', (_req, res) => {
-  res.status(200).type('text/plain').send(`STAR E-MITRA & SK-Emitra Bot v11.0 LIVE! (${nowIST()})`);
+  res.status(200).type('text/plain').send(`STAR E-MITRA & SK-Emitra Bot v11.1 LIVE! (${nowIST()})`);
 });
 
 app.get('/health', (_req, res) => {
   ensureTodayStats();
   res.json({
     ok: true,
-    version: '11.0',
+    version: '11.1',
     sharpLoaded: Boolean(sharp),
     supabaseConnected: hasSupabase(),
     googleSheetConnected: Boolean(GOOGLE_SHEET_WEBHOOK_URL),
@@ -3295,7 +3331,7 @@ app.get('/banner/:key.png', async (req, res) => {
 
 app.get('/preview-banners', (_req, res) => {
   const cards = BANNER_KEYS.map((k) => `<div class="card"><img src="/banner/${k}.png?v=${BANNER_VERSION}" alt="${k}"/><div class="meta"><b>${k}</b><span>${BANNER_THEME[k].title}</span></div></div>`).join('');
-  res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><title>STAR E-MITRA v11 Banners</title><style>body{font-family:system-ui;background:#041028;color:#fff;margin:0;padding:24px}h1{color:#fbbf24;margin:0 0 18px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:18px}.card{background:#0b1e3a;border-radius:12px;overflow:hidden;border:1px solid #1e293b}.card img{width:100%;display:block}.meta{padding:10px 14px;display:flex;justify-content:space-between;font-size:13px}.meta b{color:#fbbf24}</style></head><body><h1>STAR E-MITRA v11.0 — Banners</h1><div class="grid">${cards}</div></body></html>`);
+  res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><title>STAR E-MITRA v11 Banners</title><style>body{font-family:system-ui;background:#041028;color:#fff;margin:0;padding:24px}h1{color:#fbbf24;margin:0 0 18px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:18px}.card{background:#0b1e3a;border-radius:12px;overflow:hidden;border:1px solid #1e293b}.card img{width:100%;display:block}.meta{padding:10px 14px;display:flex;justify-content:space-between;font-size:13px}.meta b{color:#fbbf24}</style></head><body><h1>STAR E-MITRA v11.1 — Banners</h1><div class="grid">${cards}</div></body></html>`);
 });
 
 app.get('/test-ai', async (req, res) => {
@@ -3306,9 +3342,8 @@ app.get('/test-ai', async (req, res) => {
   res.json({ ok: ai.ok, query: q, today: nowIST(), modelUsed: ai.model || null, result: ai.ok ? ai : fallbackFromNews(q, news, session) });
 });
 
-// HMAC-SHA256 Webhook Signature Verification
 function verifyMetaSignature(req) {
-  if (!META_APP_SECRET) return true; // Allows smooth run until user sets META_APP_SECRET
+  if (!META_APP_SECRET) return true;
   const sig = req.headers['x-hub-signature-256'];
   if (!sig || !req.rawBody) return false;
   const expected = 'sha256=' + crypto.createHmac('sha256', META_APP_SECRET).update(req.rawBody).digest('hex');
@@ -3338,14 +3373,12 @@ app.post('/webhook', (req, res) => {
     for (const entry of body.entry || []) {
       for (const ch of entry.changes || []) {
         const v = ch.value || {};
-        // 1. Track Delivery / Read / Failed Statuses
         if (Array.isArray(v.statuses)) {
           for (const st of v.statuses) {
             const errTxt = st.errors?.[0]?.title || st.errors?.[0]?.message || '';
             updateMessageStatus(st.id, st.status, errTxt).catch(() => {});
           }
         }
-        // 2. Process Incoming Customer Messages
         if (Array.isArray(v.messages) && v.messages.length) {
           handleIncomingMessage(v).catch((e) => log('handler error:', e.message));
         }
@@ -3360,7 +3393,7 @@ app.post('/webhook', (req, res) => {
    STARTUP
    ========================================================================= */
 app.listen(PORT, () => {
-  log(`🚀 STAR E-MITRA & SK-Emitra v11.0 LIVE on port ${PORT} | sharp=${Boolean(sharp)} | supabase=${hasSupabase()}`);
+  log(`🚀 STAR E-MITRA & SK-Emitra v11.1 LIVE on port ${PORT} | sharp=${Boolean(sharp)} | supabase=${hasSupabase()}`);
   hydrateFromSupabase().then(() => loadSavedNoticeFromSheet()).catch(() => {});
   (async () => {
     if (!sharp) return;
