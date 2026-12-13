@@ -1,10 +1,11 @@
 /* =========================================================================
-   STAR E-MITRA & SK-Emitra — Enterprise WhatsApp Bot v8.1 (Audit-Fixed)
-   Authorized: CSC Center • Bank of Baroda BC • IIBF Exam Center
-   Owner: Shekh Firoz | Co-Operator: Kaleem
-   Address: Near Ashish Medical, Bade Ganesh Ji Mandir Wali Gali,
-            Krishnapuri, Ajmer Road, Patel Nagar, Madanganj-Kishangarh,
-            Ajmer, Rajasthan - 305801 | 26.577486, 74.838831 | HRGQ+XGW
+   STAR E-MITRA & SK-Emitra — Enterprise WhatsApp Bot v9.0
+   Features:
+   • 35+ Official Services • 14 Studio Banners (Zero Overlap)
+   • Active 2026 Gemini AI + Dual-Language Live Google News Research
+   • Dual-Admin WhatsApp Control (/admin, /stats, /notice, /clearnotice, /leads, /testlead)
+   • Automatic Google Sheets Lead Capture + Instant Dual-Admin WhatsApp Alerts
+   • Built-in Print-Ready Counter QR Standee at /qr-poster
    ========================================================================= */
 
 'use strict';
@@ -28,16 +29,20 @@ const WHATSAPP_TOKEN = (process.env.WHATSAPP_TOKEN || '').trim();
 const PHONE_NUMBER_ID = (process.env.PHONE_NUMBER_ID || '').trim();
 const VERIFY_TOKEN = (process.env.VERIFY_TOKEN || 'staremitra2026').trim();
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const GOOGLE_SHEET_WEBHOOK_URL = (process.env.GOOGLE_SHEET_WEBHOOK_URL || '').trim();
 const GRAPH_VERSION = 'v22.0';
 const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
 const HOSTED_URL = (
   process.env.RENDER_EXTERNAL_URL || 'https://star-emitra-bot.onrender.com'
 ).replace(/\/+$/, '');
 
+const BOT_WA = '918000651016';
 const OWNER_WA = '917849940660';
 const OWNER_NUM = '+91 78499 40660';
 const OP2_WA = '918890184215';
 const OP2_NUM = '+91 88901 84215';
+const ADMIN_NUMBERS = new Set([OWNER_WA, OP2_WA]);
+
 const SHOP_LAT = 26.577486;
 const SHOP_LNG = 74.838831;
 const SHOP_PLUS = 'HRGQ+XGW';
@@ -48,17 +53,56 @@ const SHOP_ADDR_EN =
 const SHOP_MAPS = `https://www.google.com/maps?q=${SHOP_LAT},${SHOP_LNG}`;
 const WEBSITE = 'https://shekh-firoz.netlify.app/';
 const BRAND_FOOTER = '⭐ STAR E-MITRA • SK-Emitra • किशनगढ़';
-const BANNER_VERSION = 'v81';
+const BANNER_VERSION = 'v90';
 const BANNERS_DIR = path.join(__dirname, 'banners');
 
 /* -------------------------------------------------------------------------
-   GLOBAL STATE
+   GLOBAL STATE (SESSIONS, ADMIN NOTICE, DAILY STATS & LEADS)
    ------------------------------------------------------------------------- */
 const seenMessages = new Set();
 const SEEN_MAX = 500;
 const sessions = new Map();
 const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
 const bannerCache = new Map();
+const leadCooldowns = new Map(); // prevents duplicate alerts on rapid double-taps
+
+let activeNotice = '';
+let noticeUpdatedBy = '';
+let noticeUpdatedAt = '';
+
+const recentLeads = [];
+const MAX_RECENT_LEADS = 25;
+
+let dailyStats = createFreshStats();
+
+function createFreshStats() {
+  return {
+    date: todayISOIST(),
+    totalMessages: 0,
+    uniqueUsers: new Set(),
+    leadsCount: 0,
+    serviceHits: {},
+  };
+}
+
+function ensureTodayStats() {
+  const today = todayISOIST();
+  if (dailyStats.date !== today) {
+    dailyStats = createFreshStats();
+  }
+}
+
+function trackMessageStat(waId) {
+  ensureTodayStats();
+  dailyStats.totalMessages += 1;
+  if (waId) dailyStats.uniqueUsers.add(waId);
+}
+
+function trackServiceStat(label) {
+  ensureTodayStats();
+  const key = String(label || 'General').slice(0, 40);
+  dailyStats.serviceHits[key] = (dailyStats.serviceHits[key] || 0) + 1;
+}
 
 /* -------------------------------------------------------------------------
    EXPRESS APP
@@ -83,9 +127,39 @@ function nowIST() {
   return `${days[ist.getUTCDay()]}, ${ist.getUTCDate()} ${months[ist.getUTCMonth()]} ${ist.getUTCFullYear()} (IST)`;
 }
 
+function nowTimeIST() {
+  const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  let h = ist.getUTCHours();
+  const m = String(ist.getUTCMinutes()).padStart(2, '0');
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${ist.getUTCDate()} ${months[ist.getUTCMonth()]} ${ist.getUTCFullYear()}, ${h}:${m} ${ampm}`;
+}
+
 function todayISOIST() {
   const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
   return `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}-${String(ist.getUTCDate()).padStart(2, '0')}`;
+}
+
+function isAdmin(waId) {
+  const digits = String(waId || '').replace(/\D/g, '');
+  return ADMIN_NUMBERS.has(digits);
+}
+
+function getAdminLabel(waId) {
+  const digits = String(waId || '').replace(/\D/g, '');
+  if (digits === OWNER_WA) return 'Shekh Firoz';
+  if (digits === OP2_WA) return 'Kaleem';
+  return 'Admin';
+}
+
+function formatPhoneDisplay(waId) {
+  const d = String(waId || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) {
+    return `+91 ${d.slice(2, 7)} ${d.slice(7)}`;
+  }
+  return d ? `+${d}` : 'Unknown';
 }
 
 function sanitizeName(raw) {
@@ -131,6 +205,7 @@ function getSession(waId) {
       lastServiceKey: null,
       lastTopicTitle: 'STAR E-MITRA डिजिटल सेवा',
       lastTopicEn: 'E-Mitra Service',
+      lastUserText: '',
       updatedAt: Date.now(),
     };
     sessions.set(waId, fresh);
@@ -141,7 +216,10 @@ function getSession(waId) {
 
 function pushTurn(waId, userText, modelText) {
   const s = getSession(waId);
-  if (userText) s.turns.push({ role: 'user', text: String(userText).slice(0, 400) });
+  if (userText) {
+    s.lastUserText = String(userText).slice(0, 200);
+    s.turns.push({ role: 'user', text: String(userText).slice(0, 400) });
+  }
   if (modelText) s.turns.push({ role: 'model', text: String(modelText).slice(0, 400) });
   if (s.turns.length > 12) s.turns = s.turns.slice(-12);
   s.updatedAt = Date.now();
@@ -151,6 +229,9 @@ setInterval(() => {
   const now = Date.now();
   for (const [k, v] of sessions) {
     if (now - v.updatedAt > SESSION_TTL_MS) sessions.delete(k);
+  }
+  for (const [k, ts] of leadCooldowns) {
+    if (now - ts > 10 * 60 * 1000) leadCooldowns.delete(k);
   }
 }, 15 * 60 * 1000).unref?.();
 
@@ -178,8 +259,9 @@ async function waPost(payload) {
     clearTimeout(t);
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      log('WA error:', res.status, JSON.stringify(json).slice(0, 400));
-      return { ok: false, status: res.status, json };
+      const code = json?.error?.code;
+      log('WA error:', res.status, JSON.stringify(json).slice(0, 360));
+      return { ok: false, status: res.status, code, json };
     }
     return { ok: true, json };
   } catch (e) {
@@ -199,13 +281,13 @@ async function sendTypingAndRead(msgId) {
   }).catch(() => {});
 }
 
-async function sendText(to, body) {
+async function sendText(to, body, previewUrl = false) {
   return waPost({
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
     to,
     type: 'text',
-    text: { preview_url: false, body: safeTruncate(body, 3800) },
+    text: { preview_url: previewUrl, body: safeTruncate(body, 3800) },
   });
 }
 
@@ -223,7 +305,6 @@ async function sendLocation(to) {
   });
 }
 
-// Single bundled Contact Card message containing BOTH center operators (no spam)
 async function sendTeamContactCards(to) {
   const sharedAddress = [
     {
@@ -348,7 +429,6 @@ async function sendButtons(to, { imageLink, headerText, bodyText, footerText, bu
   return res;
 }
 
-// Meta Cloud API: List header MUST be type "text" only (NEVER image)
 async function sendListMenu(to, { headerText, bodyText, footerText, buttonLabel, sections }) {
   const cleanSections = [];
   let totalRows = 0;
@@ -387,6 +467,290 @@ async function sendListMenu(to, { headerText, bodyText, footerText, buttonLabel,
     type: 'interactive',
     interactive,
   });
+}
+
+/* =========================================================================
+   GOOGLE SHEETS SYNC + DUAL-ADMIN WHATSAPP LEAD NOTIFICATIONS
+   ========================================================================= */
+async function postToGoogleSheet(payload) {
+  if (!GOOGLE_SHEET_WEBHOOK_URL) return { ok: false, reason: 'not_configured' };
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(GOOGLE_SHEET_WEBHOOK_URL, {
+      method: 'POST',
+      redirect: 'follow',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    clearTimeout(t);
+    const text = await res.text().catch(() => '');
+    let data = null;
+    try { data = JSON.parse(text); } catch {}
+    if (!res.ok) {
+      log('Google Sheet sync HTTP error:', res.status, text.slice(0, 200));
+      return { ok: false, status: res.status };
+    }
+    return { ok: true, data };
+  } catch (e) {
+    clearTimeout(t);
+    log('Google Sheet sync exception:', e.message);
+    return { ok: false, error: e.message };
+  }
+}
+
+async function loadSavedNoticeFromSheet() {
+  if (!GOOGLE_SHEET_WEBHOOK_URL) return;
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 7000);
+  try {
+    const sep = GOOGLE_SHEET_WEBHOOK_URL.includes('?') ? '&' : '?';
+    const res = await fetch(`${GOOGLE_SHEET_WEBHOOK_URL}${sep}action=get_notice`, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: ctrl.signal,
+    });
+    clearTimeout(t);
+    if (!res.ok) return;
+    const data = await res.json().catch(() => null);
+    if (data && typeof data.notice === 'string' && data.notice.trim()) {
+      activeNotice = data.notice.trim().slice(0, 180);
+      noticeUpdatedBy = data.updatedBy || 'Admin';
+      noticeUpdatedAt = data.updatedAt || '';
+      log('Loaded persisted notice from Google Sheets ✅');
+    }
+  } catch (e) {
+    clearTimeout(t);
+    log('Notice restore skipped:', e.message);
+  }
+}
+
+async function notifyAdminsAndSaveLead({
+  customerWa,
+  customerName,
+  serviceTitle,
+  source,
+  note,
+  forceBypassCooldown = false,
+}) {
+  const digits = String(customerWa || '').replace(/\D/g, '');
+  const serviceClean = String(serviceTitle || 'STAR E-MITRA सेवा').slice(0, 80);
+  const cooldownKey = `${digits}|${serviceClean}`;
+  const now = Date.now();
+
+  if (!forceBypassCooldown) {
+    const prev = leadCooldowns.get(cooldownKey);
+    if (prev && now - prev < 45 * 1000) return { ok: true, skippedCooldown: true };
+    leadCooldowns.set(cooldownKey, now);
+  }
+
+  ensureTodayStats();
+  dailyStats.leadsCount += 1;
+
+  const lead = {
+    action: 'add_lead',
+    timestamp: nowTimeIST(),
+    date: todayISOIST(),
+    customerName: customerName || 'WhatsApp Customer',
+    customerPhone: formatPhoneDisplay(digits),
+    customerWa: digits,
+    service: serviceClean,
+    source: source || 'WhatsApp Bot',
+    note: String(note || '').slice(0, 180),
+  };
+
+  recentLeads.unshift(lead);
+  if (recentLeads.length > MAX_RECENT_LEADS) recentLeads.pop();
+
+  // 1. Save to Google Sheets (non-blocking fail-safe)
+  const sheetPromise = postToGoogleSheet(lead);
+
+  // 2. Send instant WhatsApp Lead Notification to BOTH Admin Numbers
+  const waChatLink = `https://wa.me/${digits}?text=${encodeURIComponent(
+    `Namaste ${lead.customerName} ji, STAR E-MITRA (Kishangarh) se baat kar rahe hain. Aapki "${lead.service}" enquiry ke liye sampark kiya hai.`
+  )}`;
+
+  const alertMsg =
+    `🔔 *नई ग्राहक लीड — STAR E-MITRA*\n` +
+    `━━━━━━━━━━━━━━━━━━\n` +
+    `👤 *नाम:* ${lead.customerName}\n` +
+    `📱 *मोबाइल:* ${lead.customerPhone}\n` +
+    `📋 *सेवा:* ${lead.service}\n` +
+    `📌 *स्रोत:* ${lead.source}\n` +
+    (lead.note ? `💬 *विवरण:* ${lead.note}\n` : '') +
+    `⏰ *समय:* ${lead.timestamp}\n\n` +
+    `👉 *ग्राहक से सीधी बात करें:*\n${waChatLink}`;
+
+  const adminDeliveries = await Promise.allSettled(
+    Array.from(ADMIN_NUMBERS).map(async (adminWa) => {
+      const r = await sendText(adminWa, alertMsg, false);
+      if (!r.ok && r.code === 131047) {
+        log(`Admin ${adminWa} 24h WhatsApp window closed — lead saved safely in Google Sheets.`);
+      }
+      return { adminWa, ok: r.ok, code: r.code || null };
+    })
+  );
+
+  const sheetResult = await sheetPromise;
+  return {
+    ok: true,
+    sheetSaved: sheetResult.ok,
+    adminResults: adminDeliveries.map((d) => (d.status === 'fulfilled' ? d.value : { ok: false })),
+  };
+}
+
+/* =========================================================================
+   DUAL-ADMIN WHATSAPP COMMAND CENTER (7849940660 & 8890184215)
+   ========================================================================= */
+async function handleAdminCommand(from, rawText) {
+  if (!isAdmin(from)) return false;
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed.startsWith('/')) return false;
+
+  const [cmdRaw, ...rest] = trimmed.split(/\s+/);
+  const cmd = cmdRaw.toLowerCase();
+  const argText = rest.join(' ').trim();
+  const adminName = getAdminLabel(from);
+
+  if (cmd === '/admin' || cmd === '/helpadmin') {
+    await sendText(
+      from,
+      `🛡️ *STAR E-MITRA Admin Control Panel*\n` +
+        `_अधिकृत ऑपरेटर: ${adminName} (Shekh Firoz & Kaleem)_\n` +
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `📊 */stats* — आज के ग्राहक, मैसेज व टॉप सेवाओं की रिपोर्ट\n` +
+        `📢 */notice <संदेश>* — वेलकम कार्ड पर ताज़ा सूचना/भर्ती अपडेट लगाएं\n` +
+        `🗑️ */clearnotice* — लगी हुई ताज़ा सूचना हटाएं\n` +
+        `📋 */leads* — आज की आखिरी 5 ग्राहक लीड्स देखें\n` +
+        `🧪 */testlead* — Google Sheet व दोनों नंबर्स पर लीड अलर्ट टेस्ट करें\n\n` +
+        `🖨️ *काउंटर QR पोस्टर लिंक:*\n${HOSTED_URL}/qr-poster\n\n` +
+        `💡 _रोज़ एक बार /stats भेजने से दोनों एडमिन नंबर्स पर 24×7 मुफ़्त WhatsApp लीड अलर्ट चालू रहता है।_`
+    );
+    return true;
+  }
+
+  if (cmd === '/stats') {
+    ensureTodayStats();
+    const topServices = Object.entries(dailyStats.serviceHits)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name, count], i) => `${i + 1}. ${name} (${count})`)
+      .join('\n');
+
+    const upMins = Math.floor(process.uptime() / 60);
+    const upHrs = Math.floor(upMins / 60);
+    const uptimeLabel = upHrs > 0 ? `${upHrs}h ${upMins % 60}m` : `${upMins}m`;
+
+    await sendText(
+      from,
+      `📊 *STAR E-MITRA — आज की लाइव रिपोर्ट*\n` +
+        `📅 *दिनांक:* ${nowIST()}\n` +
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `👥 *आज के ग्राहक:* ${dailyStats.uniqueUsers.size}\n` +
+        `💬 *कुल मैसेज:* ${dailyStats.totalMessages}\n` +
+        `🔥 *नई लीड्स (आज):* ${dailyStats.leadsCount}\n` +
+        `📑 *Google Sheets:* ${GOOGLE_SHEET_WEBHOOK_URL ? '✅ Connected' : '⚠️ URL सेट नहीं है'}\n` +
+        `⏱️ *सर्वर अपटाइम:* ${uptimeLabel}\n\n` +
+        `🏆 *आज की टॉप पूछताछ:*\n${topServices || '• अभी कोई डेटा नहीं'}\n\n` +
+        `📢 *सक्रिय नोटिस:* ${activeNotice ? activeNotice : 'कोई नहीं'}`
+    );
+    return true;
+  }
+
+  if (cmd === '/notice') {
+    if (!argText) {
+      await sendText(
+        from,
+        `📢 *ताज़ा सूचना कैसे लगाएं:*\n\nलिखकर भेजें:\n*/notice आज REET 2026 के ऑनलाइन फॉर्म शुरू हो गए हैं, तुरंत संपर्क करें!*\n\nहटाने के लिए भेजें: */clearnotice*`
+      );
+      return true;
+    }
+    activeNotice = argText.replace(/[*_~`]/g, '').slice(0, 180);
+    noticeUpdatedBy = adminName;
+    noticeUpdatedAt = nowTimeIST();
+
+    // Persist to Google Sheets so it survives Render restarts
+    const saved = await postToGoogleSheet({
+      action: 'set_notice',
+      notice: activeNotice,
+      updatedBy: adminName,
+      updatedAt: noticeUpdatedAt,
+    });
+
+    await sendText(
+      from,
+      `✅ *ताज़ा सूचना लाइव हो गई है!*\n\n` +
+        `📢 *दिखने वाला संदेश:*\n${activeNotice}\n\n` +
+        `👤 अपडेट किया: ${adminName}\n` +
+        `📑 Google Sheets बैकअप: ${saved.ok ? '✅ सेव हो गया' : 'ℹ️ केवल मेमोरी में'}\n\n` +
+        `हटाने के लिए */clearnotice* भेजें।`
+    );
+    return true;
+  }
+
+  if (cmd === '/clearnotice') {
+    activeNotice = '';
+    noticeUpdatedBy = adminName;
+    noticeUpdatedAt = nowTimeIST();
+    await postToGoogleSheet({
+      action: 'set_notice',
+      notice: '',
+      updatedBy: adminName,
+      updatedAt: noticeUpdatedAt,
+    });
+    await sendText(from, '🗑️ *ताज़ा सूचना हटा दी गई है!* अब सामान्य वेलकम कार्ड दिखेगा।');
+    return true;
+  }
+
+  if (cmd === '/leads') {
+    if (!recentLeads.length) {
+      await sendText(
+        from,
+        `📋 *हालिया ग्राहक लीड्स:*\n\nअभी तक कोई नई लीड दर्ज नहीं हुई है।\nटेस्ट करने के लिए */testlead* भेजें।`
+      );
+      return true;
+    }
+    const listText = recentLeads
+      .slice(0, 5)
+      .map(
+        (l, i) =>
+          `*${i + 1}. ${l.customerName}* (${l.customerPhone})\n   📋 ${l.service} • ${l.source}\n   ⏰ ${l.timestamp}`
+      )
+      .join('\n\n');
+
+    await sendText(
+      from,
+      `📋 *आखिरी ${Math.min(5, recentLeads.length)} ग्राहक लीड्स*\n━━━━━━━━━━━━━━━━━━\n${listText}`
+    );
+    return true;
+  }
+
+  if (cmd === '/testlead') {
+    const res = await notifyAdminsAndSaveLead({
+      customerWa: from,
+      customerName: `${adminName} (Test Lead)`,
+      serviceTitle: 'विवाह प्रमाण पत्र (Test)',
+      source: 'Admin /testlead Command',
+      note: 'Google Sheets व Dual-Admin Alert टेस्ट सफल!',
+      forceBypassCooldown: true,
+    });
+
+    const deliveryLines = (res.adminResults || [])
+      .map((a) => `• ${formatPhoneDisplay(a.adminWa)}: ${a.ok ? '✅ भेजा गया' : `⚠️ Code ${a.code || 'Error'} (इस नंबर से बॉट को 1 बार Hi भेजें)`}`)
+      .join('\n');
+
+    await sendText(
+      from,
+      `🧪 *लीड सिस्टम टेस्ट रिपोर्ट:*\n` +
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `📑 *Google Sheets:* ${res.sheetSaved ? '✅ लीड सेव हो गई!' : GOOGLE_SHEET_WEBHOOK_URL ? '❌ शीट URL में त्रुटि' : '⚠️ Render में GOOGLE_SHEET_WEBHOOK_URL जोड़ें'}\n\n` +
+        `📲 *दोनों एडमिन WhatsApp अलर्ट:*\n${deliveryLines}`
+    );
+    return true;
+  }
+
+  return false;
 }
 
 /* =========================================================================
@@ -544,8 +908,6 @@ function buildBannerSvg(key) {
   const esc = (s) =>
     String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-  // Strict Anti-Overlap Coordinates:
-  // Left text stays strictly x=78..780; Right medallion sits cx=1015, r=114 (left edge=901 -> 120px+ gap!)
   const textX = 78;
   const title1Size = t.title.length > 18 ? 48 : 54;
   const title2Size = t.title2.length > 22 ? 32 : 36;
@@ -573,39 +935,31 @@ function buildBannerSvg(key) {
   <rect width="${W}" height="${H}" fill="url(#grid)"/>
   <rect width="${W}" height="${H}" fill="url(#glowA)"/>
 
-  <!-- Top & Left Accent Bars -->
   <rect x="0" y="0" width="${W}" height="9" fill="${a}"/>
   <rect x="46" y="72" width="8" height="440" rx="4" fill="${a}"/>
 
-  <!-- Status Pill -->
   <rect x="${textX}" y="78" rx="22" ry="22" width="${pillWidth}" height="44" fill="${a}" fill-opacity="0.16" stroke="${a}" stroke-width="2"/>
   <circle cx="${textX + 24}" cy="100" r="6" fill="${a}"/>
   <text x="${textX + 42}" y="107" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="${a}" letter-spacing="1.4">${esc(t.pill)}</text>
 
-  <!-- Main Titles (Guaranteed Non-Overlapping Rhythm) -->
   <text x="${textX}" y="206" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="${title1Size}" font-weight="800" fill="#ffffff">${esc(t.title)}</text>
   <text x="${textX}" y="256" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="${title2Size}" font-weight="700" fill="${a}">${esc(t.title2)}</text>
 
-  <!-- Divider -->
   <rect x="${textX}" y="280" width="180" height="4" rx="2" fill="${a}"/>
   <rect x="${textX + 190}" y="280" width="54" height="4" rx="2" fill="${a2}" fill-opacity="0.6"/>
 
-  <!-- Subtitle -->
   <text x="${textX}" y="328" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="22" font-weight="500" fill="#e2e8f0">${esc(t.subtitle)}</text>
 
-  <!-- Brand Block -->
   <text x="${textX}" y="416" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="25" font-weight="800" fill="${a}">STAR E-MITRA &amp; SK-EMITRA</text>
   <text x="${textX}" y="452" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="17" font-weight="600" fill="#cbd5e1">CSC CENTER  |  BANK OF BARODA BC  |  IIBF EXAM CENTER</text>
   <text x="${textX}" y="484" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="16" font-weight="500" fill="#94a3b8">Near Ashish Medical, Krishnapuri, Kishangarh (Raj.)  |  9AM-8PM</text>
 
-  <!-- Right Medallion (Icon cleanly scaled 1.45 inside r=96 inner ring) -->
   <circle cx="1015" cy="274" r="134" fill="none" stroke="${a}" stroke-opacity="0.16" stroke-width="2"/>
   <circle cx="1015" cy="274" r="114" fill="#000000" fill-opacity="0.36" stroke="${a}" stroke-width="5"/>
   <circle cx="1015" cy="274" r="96" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="2"/>
   <g transform="translate(942.5, 201.5) scale(1.45)">${icon}</g>
   <text x="1015" y="438" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="${a}" letter-spacing="2">OFFICIAL DESK</text>
 
-  <!-- Bottom Strip (Pure Vector Star + ASCII text = Zero Broken Boxes) -->
   <rect x="0" y="${H - 52}" width="${W}" height="52" fill="#000000" fill-opacity="0.45"/>
   <rect x="0" y="${H - 52}" width="${W}" height="2" fill="${a}"/>
   <polygon points="56,${H - 36} 59,${H - 28} 68,${H - 28} 61,${H - 23} 64,${H - 15} 56,${H - 20} 48,${H - 15} 51,${H - 23} 44,${H - 28} 53,${H - 28}" fill="${a}"/>
@@ -711,7 +1065,6 @@ const CATEGORIES = {
 };
 
 const SERVICES = {
-  // --- AADHAAR ---
   aadhaar_mobile: {
     category: 'aadhaar',
     titleHi: 'आधार मोबाइल नंबर अपडेट',
@@ -745,8 +1098,6 @@ const SERVICES = {
       '*⏱️ अनुमानित समय:* डाउनलोड तुरंत (5 मिनट) | पता सुधार 7–15 दिन\n\n' +
       '💡 *सुझाव:* डाउनलोड के साथ ही 5 मिनट में वाटरप्रूफ HD PVC कार्ड भी प्रिंट करवाएँ।',
   },
-
-  // --- CARDS & PRINT ---
   pan_card: {
     category: 'cards_print',
     titleHi: 'पैन कार्ड (NSDL / UTI)',
@@ -813,8 +1164,6 @@ const SERVICES = {
       '*⏱️ अनुमानित समय:* तुरंत 5 मिनट में तैयार\n\n' +
       '💡 *सुझाव:* सरकारी भर्ती फॉर्म व पासपोर्ट के लिए उच्च क्वालिटी पासपोर्ट/पोस्टकार्ड फोटो तुरंत पाएं।',
   },
-
-  // --- CERTIFICATES ---
   marriage: {
     category: 'certificates',
     bannerKey: 'marriage',
@@ -919,8 +1268,6 @@ const SERVICES = {
       '*⏱️ अनुमानित समय:* तुरंत 5 मिनट\n\n' +
       '💡 *सुझाव:* किरायानामा, शपथ पत्र व *जमाबंदी नकल* एक ही काउंटर पर तुरंत पाएं।',
   },
-
-  // --- BUSINESS / TAX / PF ---
   itr: {
     category: 'business_tax',
     titleHi: 'ITR (इनकम टैक्स रिटर्न) फाइलिंग',
@@ -965,8 +1312,6 @@ const SERVICES = {
       '*⏱️ अनुमानित समय:* क्लेम आवेदन तुरंत | खाते में राशि 5–15 कार्यदिवस\n\n' +
       '💡 *सुझाव:* नाम या जन्मतिथि मिसमैच सुधार व UAN KYC अपडेट भी हमारे सेंटर पर किए जाते हैं।',
   },
-
-  // --- JOBS / EXAMS ---
   govt_jobs: {
     category: 'jobs_exams',
     titleHi: 'सरकारी नौकरी व ऑनलाइन फॉर्म',
@@ -1002,8 +1347,6 @@ const SERVICES = {
       '*⏱️ अवधि व बैच:* 3 माह का प्रमाणित कोर्स (हर महीने नया बैच शुरू)\n\n' +
       '💡 *सुझाव:* राजस्थान की लगभग सभी सरकारी भर्तियों (पटवारी, LDC, पुलिस, सूचना सहायक) में RS-CIT अनिवार्य है।',
   },
-
-  // --- TRAVEL / RTO ---
   passport: {
     category: 'travel_rto',
     titleHi: 'पासपोर्ट आवेदन (Fresh / Renewal)',
@@ -1037,8 +1380,6 @@ const SERVICES = {
       '*⏱️ अनुमानित समय:* तुरंत 2–5 मिनट में प्रिंटेड ई-टिकट\n\n' +
       '💡 *सुझाव:* तत्काल बुकिंग के लिए सुबह 10:00 (AC) व 11:00 (SL) से 15 मिनट पहले संपर्क करें।',
   },
-
-  // --- BANKING ---
   bob_account: {
     category: 'banking',
     titleHi: 'बैंक ऑफ़ बड़ौदा खाता खोलना',
@@ -1072,8 +1413,6 @@ const SERVICES = {
       '*⏱️ अनुमानित समय:* तुरंत 2 मिनट में भारत के किसी भी बैंक खाते में\n\n' +
       '💡 *सुझाव:* हर लेनदेन की पक्की रसीद तुरंत प्राप्त करें।',
   },
-
-  // --- PENSION / SCHEMES ---
   pension: {
     category: 'pension_schemes',
     titleHi: 'पेंशन आवेदन व वार्षिक सत्यापन',
@@ -1119,8 +1458,6 @@ const SERVICES = {
       '*⏱️ अनुमानित समय:* फॉर्म तुरंत 15 मिनट | विभाग स्वीकृति सत्र अनुसार\n\n' +
       '💡 *सुझाव:* आय प्रमाण पत्र व जन आधार बैंक अपडेट पहले से तैयार रखें ताकि फॉर्म रिजेक्ट न हो।',
   },
-
-  // --- TELECOM ---
   new_sim: {
     category: 'telecom',
     titleHi: 'नया सिम (Airtel / Jio)',
@@ -1138,7 +1475,7 @@ const SERVICES = {
     titleEn: 'SIM Port (MNP)',
     body:
       '*🔄 सिम पोर्ट — नंबर बदले बिना कंपनी बदलें (MNP)*\n\n' +
-      '*✅ आवश्यक दस्तावेज़:*\n• मूल आधार कार्ड व पुराना चालू सिम\n• UPC पोर्ट कोड (मैसेज करें: `PORT <आपका 10 अंकों का नंबर>` → `1900` पर)\n\n' +
+      '*✅ आवश्यक दस्तावेज़:*\n• मूल आधार कार्ड व पुराना चालू सिम\n• UPC पोर्ट कोड (मैसेज करें: PORT <10 अंकों का नंबर> → 1900 पर)\n\n' +
       '*🔍 वेरिफिकेशन प्रक्रिया:*\n• UPC कोड वेरिफिकेशन + आधार बायोमेट्रिक व लाइव फोटो e-KYC\n\n' +
       '*⏱️ अनुमानित समय:* 3 से 5 कार्यदिवस (नंबर वही रहेगा)\n\n' +
       '💡 *सुझाव:* बेहतर नेटवर्क व सस्ते प्लान के लिए आज ही पोर्ट करवाएँ।',
@@ -1154,8 +1491,6 @@ const SERVICES = {
       '*⏱️ अनुमानित समय:* तुरंत 1 मिनट में रिचार्ज सफल\n\n' +
       '💡 *सुझाव:* मोबाइल रिचार्ज के साथ बिजली, पानी व फास्टैग बिल भी एक ही जगह जमा करवाएँ।',
   },
-
-  // --- CONTACT ---
   contact: {
     category: 'contact',
     titleHi: 'दुकान पता व लाइव लोकेशन',
@@ -1233,6 +1568,7 @@ async function categoryMenu(to, catKey) {
 async function sendServiceCard(to, svcKey) {
   const svc = SERVICES[svcKey];
   if (!svc) return mainListMenu(to);
+  trackServiceStat(svc.titleHi);
   const cat = svc.category;
   const bannerKey = svc.bannerKey || CATEGORIES[cat]?.bannerKey || cat;
 
@@ -1256,15 +1592,24 @@ async function sendServiceCard(to, svcKey) {
 }
 
 /* =========================================================================
-   HUMAN ESCALATION (ONLY WHEN REQUESTED — CLEAN 2-MESSAGE FLOW)
+   HUMAN ESCALATION + AUTOMATIC LEAD CAPTURE
    ========================================================================= */
-async function sendEscalation(to, session) {
+async function sendEscalation(to, session, customerName, source = 'Operator Help Request') {
   const cat = BANNER_THEME[session.lastCategory] ? session.lastCategory : 'welcome';
   const topicHi = session.lastTopicTitle || 'STAR E-MITRA सहायता';
   const topicEn = session.lastTopicEn || 'STAR E-MITRA Support';
   const prefill = encodeURIComponent(
     `Namaste STAR E-MITRA, mujhe "${topicEn}" ke baare mein operator se sidhi baat karni hai.`
   );
+
+  // Fire lead sync + dual-admin WhatsApp notification in background
+  notifyAdminsAndSaveLead({
+    customerWa: to,
+    customerName,
+    serviceTitle: topicHi,
+    source,
+    note: session.lastUserText || 'ग्राहक ऑपरेटर से सीधी बात करना चाहता है',
+  }).catch((e) => log('Escalation lead error:', e.message));
 
   const body =
     `*👨‍💻 ऑपरेटर सहायता डेस्क — ${topicHi}*\n\n` +
@@ -1273,7 +1618,6 @@ async function sendEscalation(to, session) {
     `• *कलीम (Co-Operator):* ${OP2_NUM}\n\n` +
     `⏰ *उपलब्धता:* प्रतिदिन सुबह 9:00 से रात 8:00 बजे तक`;
 
-  // 1. Clean official CTA URL button (no ugly raw link in text)
   await sendCtaUrl(to, {
     imageLink: bannerUrl(cat),
     headerText: 'ऑपरेटर सहायता डेस्क',
@@ -1282,7 +1626,6 @@ async function sendEscalation(to, session) {
     url: `https://wa.me/${OWNER_WA}?text=${prefill}`,
   }).catch(() => {});
 
-  // 2. Single bundled WhatsApp contact message with BOTH operators
   await sendTeamContactCards(to).catch(() => {});
 }
 
@@ -1380,7 +1723,7 @@ function buildSystemPrompt() {
     '3. NEVER say "मैं एक AI हूँ" or "मैं अंदाजे से नहीं बताऊंगा". If an official board date has not been released yet, state it confidently: "विभाग/बोर्ड द्वारा अभी आधिकारिक तिथि घोषित नहीं की गई है; पिछले सत्र के अनुसार संभावित समय ... है और नोटिफिकेशन जारी होते ही पोर्टल पर अपडेट उपलब्ध होगा।"\n' +
     '4. WhatsApp formatting ONLY: *Bold* and "• " bullets. NO Markdown ### headings, NO [text](url) links.\n' +
     '5. Keep "reply" concise and complete (under 820 characters).\n' +
-    '6. End with ONE helpful line starting with "💡 *सुझाव:* ..." suggesting a relevant STAR E-MITRA service (e.g., SSO OTR, Caste/EWS cert, Jan Aadhaar, HD PVC print, ITR, PF, IIBF, BoB BC).\n' +
+    '6. End with ONE helpful line starting with "💡 *सुझाव:* ..." suggesting a relevant STAR E-MITRA service.\n' +
     '7. Return ONLY valid raw JSON (no code fences) in this exact shape:\n' +
     '{"category":"welcome|aadhaar|cards_print|certificates|marriage|birth|caste|business_tax|jobs_exams|travel_rto|banking|pension_schemes|telecom|contact","topicTitle":"Short Hindi topic title","topicEn":"Short English topic","reply":"Complete Hindi WhatsApp reply"}'
   );
@@ -1511,7 +1854,7 @@ function fallbackFromNews(query, liveNews, session) {
 }
 
 /* =========================================================================
-   SMART INTENT CLASSIFIER (HINGLISH & VOICE-TYPING READY — BUG-FIXED)
+   SMART INTENT CLASSIFIER
    ========================================================================= */
 const GREETING_RE =
   /^(hi+|hlo|hello+|hey+|namaste|namaskar|नमस्ते|नमस्कार|salaam|salam|हाय|हैलो|हेलो|jai\s*shri|ram\s*ram|राम\s*राम|good\s*(morning|evening|afternoon)|start)$/i;
@@ -1524,18 +1867,15 @@ const LOCATION_RE =
 const MENU_RE = /^(menu|services|list|options|help|मेनू|सेवा|सेवाएं|मदद)$/i;
 
 const SERVICE_KEYWORDS = [
-  // AADHAAR
   { key: 'aadhaar_mobile', re: /(aadhaar\s*mobile|mobile\s*link|mobail\s*update|आधार\s*मोबाइल|मोबाइल.*आधार|aadhaar.*mobile.*(link|update|jodna))/i },
   { key: 'bal_aadhaar', re: /(bal\s*aadhaar|baal\s*aadhaar|child\s*aadhaar|बाल\s*आधार|बच्चे.*आधार|5\s*(saal|varsh).*aadhaar|bacche.*aadhaar)/i },
   { key: 'aadhaar_download', re: /(aadhaar\s*download|aadhaar.*(update|address)|आधार\s*डाउनलोड|आधार\s*पता)/i },
-  // CARDS & PRINT
   { key: 'pan_card', re: /(\bpan\b|pen\s*card|पैन\s*कार्ड|pan\s*(card|banao|banwana|nikalna))/i },
   { key: 'jan_aadhaar', re: /(jan\s*aadhaar|janaadhaar|jan\s*adhar|जन\s*आधार)/i },
   { key: 'abha_card', re: /(\babha\b|abha\s*card|आभा\s*कार्ड|health\s*card|health\s*id)/i },
   { key: 'voter_id', re: /(voter|votar|वोटर|voter\s*id|matdata)/i },
   { key: 'eshram_card', re: /(e-?shram|eshram|ई-?श्रम|श्रम\s*कार्ड)/i },
   { key: 'pvc_print', re: /(pvc|plastic\s*card|postcard\s*photo|पोस्टकार्ड|a4\s*photo|lamination|लेमिनेशन|कलर\s*प्रिंट|color\s*print|passport\s*size\s*photo)/i },
-  // CERTIFICATES
   { key: 'marriage', re: /(marriage|marriege|merij|marij|merriage|merrage|marige|meri\s*cert|shadi|shaadi|विवाह|शादी|nikah|निकाह|मैरिज)/i },
   { key: 'birth', re: /(birth|berth|barth|janm|janam|जन्म|बर्थ)/i },
   { key: 'death', re: /(death|mrityu|मृत्यु)/i },
@@ -1545,29 +1885,23 @@ const SERVICE_KEYWORDS = [
   { key: 'police_verification', re: /(police\s*verif|pulis\s*verif|charitra|चरित्र|पुलिस\s*वेरिफिकेशन)/i },
   { key: 'jamabandi', re: /(jamabandi|jamabndi|jamaband|jama\s*bandi|अपना\s*खाता|जमाबंदी|khata\s*nakal|khasra)/i },
   { key: 'estamp', re: /(e-?\s*stamp|estamp|ई-?स्टाम्प|स्टाम्प\s*पेपर|stamp\s*paper)/i },
-  // BUSINESS / TAX / PF
   { key: 'itr', re: /(\bitr\b|income\s*tax\s*return|इनकम\s*टैक्स|टैक्स\s*रिटर्न)/i },
   { key: 'udyam', re: /(udyam|udyog|msme|उद्यम|एमएसएमई)/i },
   { key: 'brn', re: /(\bbrn\b|\bbnr\b|business\s*registration|बीआरएन|बीएनआर)/i },
   { key: 'pf_withdrawal', re: /(\bpf\b|\bepf\b|\bepfo\b|provident|पीएफ|भविष्य\s*निधि|\buan\b)/i },
-  // JOBS & EXAMS
   { key: 'iibf', re: /(\biibf\b|आईआईबीएफ|bc\s*exam|bf\s*exam)/i },
   { key: 'rscit', re: /(rs-?cit|rscit|rs\s*cit|आरएस\s*सीआईटी|computer\s*course|कंप्यूटर\s*कोर्स|csc\s*academy|tally)/i },
   { key: 'govt_jobs', re: /(govt\s*job|government\s*job|सरकारी\s*नौकरी|naukri|नौकरी|vacancy|भर्ती|bharti|cet|reet|rpsc|rssb|ssc|railway|patwari|vdo|police|neet|jee|exam|result|rijalt|admit|sso|otr|syllabus)/i },
-  // TRAVEL / RTO
   { key: 'passport', re: /(passport|pasport|पासपोर्ट)/i },
   { key: 'driving_license', re: /(driving|\bdl\b|licen[cs]e|laisens|लाइसेंस|\brto\b|learning\s*licen[cs]e)/i },
   { key: 'train_ticket', re: /(train\s*ticket|irctc|ट्रेन\s*टिकट|रेल\s*टिकट|railway\s*ticket)/i },
-  // BANKING
   { key: 'bob_account', re: /(bank\s*(of\s*)?baroda|bob\s*(account|khata)|बैंक\s*ऑफ\s*बड़ौदा|बड़ौदा|खाता\s*खोलना|new\s*account|account\s*kholna)/i },
   { key: 'aeps', re: /(\baeps\b|एईपीएस|aadhaar\s*cash|cash\s*out|नगद|नकद|paisa\s*nikalna|पैसे\s*निकाल)/i },
   { key: 'dmt', re: /(\bdmt\b|money\s*transfer|मनी\s*ट्रांसफर|डोमेस्टिक|paisa\s*bhejna|पैसे\s*भेज)/i },
-  // PENSION / SCHEMES
   { key: 'jeevan_pramaan', re: /(jeevan\s*pramaan|jivan\s*praman|जीवन\s*प्रमाण|life\s*certificate)/i },
   { key: 'pension', re: /(pension|pensan|पेंशन|widow|विधवा|old\s*age|वृद्धावस्था)/i },
   { key: 'ayushman', re: /(ayushman|आयुष्मान|pmjay)/i },
   { key: 'scholarship', re: /(scholarship|scholar|छात्रवृत्ति|\bsje\b)/i },
-  // TELECOM (Strict word boundaries so "support/report/portal" NEVER trigger SIM port!)
   { key: 'sim_port', re: /(\bsim\s*port\b|\bmnp\b|\bnumber\s*port\b|सिम\s*पोर्ट|नंबर\s*पोर्ट)/i },
   { key: 'new_sim', re: /(new\s*sim|naya\s*sim|नया\s*सिम|sim\s*card|airtel\s*sim|jio\s*sim)/i },
   { key: 'recharge', re: /(recharge|रिचार्ज|\bdth\b)/i },
@@ -1596,7 +1930,6 @@ function classifyIntent(text) {
   if (LOCATION_RE.test(lower) && t.length <= 70) return { type: 'location' };
 
   const match = matchService(t);
-  // Any date, exam, result, admit card, syllabus, vacancy, status, or problem query MUST go to Live Research + AI
   const isDynamic =
     /(kab|date|last\s*date|result|rijalt|admit|एडमिट|रिजल्ट|syllabus|सिलेबस|kaun|kon|कौन|start\s*hai|aane\s*wale|upcoming|latest|new\s*vacancy|neet|jee|reet|cet|ssc|rpsc|rssb|railway|patwari|bstc|ptet|vdo|ldc|ras|kaise|late|purana|reject|status|problem|error|mis\s*match|तिथि|कब|कैसे)/i.test(
       lower
@@ -1610,11 +1943,20 @@ function classifyIntent(text) {
 }
 
 /* =========================================================================
-   BUSINESS GROWTH CARDS (CLEAN, ZERO "₹XXX" PLACEHOLDERS)
+   BUSINESS GROWTH CARDS
    ========================================================================= */
-async function sendTatkaalUpsell(to, session, categoryKey) {
+async function sendTatkaalUpsell(to, session, categoryKey, customerName) {
   const cat = BANNER_THEME[categoryKey] ? categoryKey : 'welcome';
   const topic = session.lastTopicTitle || 'आपकी सेवा';
+
+  notifyAdminsAndSaveLead({
+    customerWa: to,
+    customerName,
+    serviceTitle: topic,
+    source: 'Priority / Urgent Button',
+    note: 'ग्राहक ने प्रायोरिटी / तेज़ सेवा विकल्प चुना है',
+  }).catch((e) => log('Priority lead error:', e.message));
+
   await sendButtons(to, {
     imageLink: bannerUrl(cat),
     headerText: '⚡ प्रायोरिटी सेवा सहायता',
@@ -1671,6 +2013,16 @@ async function handleIncomingMessage(value) {
   const session = getSession(from);
 
   try {
+    // 1. Check Secret Dual-Admin Commands FIRST (before stats/normal flow)
+    if (msg.type === 'text') {
+      const handledByAdmin = await handleAdminCommand(from, msg.text?.body || '');
+      if (handledByAdmin) return;
+    }
+
+    // Track daily analytics
+    trackMessageStat(from);
+
+    // 2. Interactive Buttons / Lists
     if (msg.type === 'interactive') {
       const it = msg.interactive || {};
       const id = it.button_reply?.id || it.list_reply?.id || '';
@@ -1681,14 +2033,24 @@ async function handleIncomingMessage(value) {
       }
     }
 
+    // 3. Customer Media / Document Upload -> Instant Lead Alert + Warm Reply
     if (msg.type !== 'text') {
       const cat = session.lastCategory || 'welcome';
       const nameTxt = customerName ? `*${customerName} जी*` : 'मित्र';
+
+      notifyAdminsAndSaveLead({
+        customerWa: from,
+        customerName,
+        serviceTitle: session.lastTopicTitle || 'दस्तावेज़ अपलोड',
+        source: `Document Upload (${msg.type})`,
+        note: `ग्राहक ने व्हाट्सएप पर ${msg.type} भेजा है`,
+      }).catch((e) => log('Media lead error:', e.message));
+
       await sendButtons(from, {
         imageLink: bannerUrl(cat),
         headerText: 'दस्तावेज़ प्राप्त हुआ ✅',
         bodyText:
-          `धन्यवाद ${nameTxt}! आपका दस्तावेज़ हमें प्राप्त हो गया है।\n\n` +
+          `धन्यवाद ${nameTxt}! आपका दस्तावेज़ हमें प्राप्त हो गया है और हमारी टीम को सूचना भेज दी गई है।\n\n` +
           `कृपया नीचे अपना *पूरा नाम* और *कौन-सी सेवा करवानी है* लिखकर भेजें — हमारी टीम तुरंत प्रक्रिया आगे बढ़ाएगी।`,
         footerText: BRAND_FOOTER,
         buttons: satisfactionButtons(cat, session.lastServiceKey || 'topic'),
@@ -1696,6 +2058,7 @@ async function handleIncomingMessage(value) {
       return;
     }
 
+    // 4. Normal Customer Text
     await handleUserText(from, msg.text?.body || '', session, customerName);
   } catch (e) {
     log('handleIncoming error:', e.message);
@@ -1769,6 +2132,15 @@ async function handleInteractive(from, id, label, session, customerName) {
     session.updatedAt = Date.now();
     pushTurn(from, `[आवेदन] ${topic}`, '[आवेदन गाइड]');
 
+    // Automatically log high-intent Form Apply lead to Google Sheets + notify both admins!
+    notifyAdminsAndSaveLead({
+      customerWa: from,
+      customerName,
+      serviceTitle: topic,
+      source: 'Form Apply Button (📝)',
+      note: session.lastUserText || 'ग्राहक फॉर्म भरवाना चाहता है',
+    }).catch((e) => log('Apply lead error:', e.message));
+
     const body =
       `*📝 आवेदन प्रक्रिया — ${topic}*\n\n` +
       `1️⃣ *दस्तावेज़ तैयार रखें:* ऊपर दी गई सूची के अनुसार अपने मूल दस्तावेज़ साथ रखें।\n` +
@@ -1795,7 +2167,7 @@ async function handleInteractive(from, id, label, session, customerName) {
     const cat = nid.replace('urgent_', '') || session.lastCategory;
     session.lastCategory = BANNER_THEME[cat] ? cat : 'welcome';
     session.updatedAt = Date.now();
-    return sendTatkaalUpsell(from, session, cat);
+    return sendTatkaalUpsell(from, session, cat, customerName);
   }
 
   if (nid.startsWith('done_')) {
@@ -1820,7 +2192,7 @@ async function handleInteractive(from, id, label, session, customerName) {
     const cat = nid.replace('agent_', '') || session.lastCategory || 'welcome';
     session.lastCategory = BANNER_THEME[cat] ? cat : 'welcome';
     session.updatedAt = Date.now();
-    return sendEscalation(from, session);
+    return sendEscalation(from, session, customerName, 'Agent Help Button (❓)');
   }
 
   return mainListMenu(from, customerName);
@@ -1830,8 +2202,8 @@ async function handleUserText(from, text, session, customerName) {
   const cleanText = String(text || '').trim();
   if (!cleanText) return;
 
+  session.lastUserText = cleanText.slice(0, 200);
   const intent = classifyIntent(cleanText);
-  // Zero nested asterisks! Clean bold formatting guaranteed.
   const greetLine = customerName ? `🙏 नमस्ते *${customerName} जी!*` : '🙏 *नमस्ते!*';
 
   if (intent.type === 'greeting') {
@@ -1840,6 +2212,9 @@ async function handleUserText(from, text, session, customerName) {
     session.lastTopicTitle = 'स्वागत';
     session.lastTopicEn = 'Welcome';
     session.updatedAt = Date.now();
+
+    const noticeBlock = activeNotice ? `\n\n📢 *ताज़ा सूचना:* ${activeNotice}` : '';
+
     await sendButtons(from, {
       imageLink: bannerUrl('welcome'),
       headerText: 'STAR E-MITRA में स्वागत है',
@@ -1847,7 +2222,8 @@ async function handleUserText(from, text, session, customerName) {
         `${greetLine}\n\n` +
         `*STAR E-MITRA & SK-Emitra (किशनगढ़)* में आपका हार्दिक स्वागत है।\n` +
         `_CSC Center • Bank of Baroda BC • IIBF Exam Center_\n\n` +
-        `यहाँ आपको *35+ सरकारी व बैंकिंग सेवाएँ* एक ही छत के नीचे मिलती हैं — आधार, पैन, जन्म/विवाह/जाति प्रमाण, ITR, MSME, PF, सरकारी भर्ती, पासपोर्ट, DL, जीवन प्रमाण व सिम पोर्ट।\n\n` +
+        `यहाँ आपको *35+ सरकारी व बैंकिंग सेवाएँ* एक ही छत के नीचे मिलती हैं — आधार, पैन, जन्म/विवाह/जाति प्रमाण, ITR, MSME, PF, सरकारी भर्ती, पासपोर्ट, DL, जीवन प्रमाण व सिम पोर्ट।` +
+        `${noticeBlock}\n\n` +
         `💬 सीधे अपना सवाल लिखें या नीचे विकल्प चुनें:`,
       footerText: BRAND_FOOTER,
       buttons: [
@@ -1863,7 +2239,9 @@ async function handleUserText(from, text, session, customerName) {
   if (intent.type === 'thanks') {
     return handleInteractive(from, `done_${session.lastCategory}`, 'धन्यवाद', session, customerName);
   }
-  if (intent.type === 'escalate') return sendEscalation(from, session);
+  if (intent.type === 'escalate') {
+    return sendEscalation(from, session, customerName, 'Direct Operator Text Request');
+  }
 
   if (intent.type === 'location') {
     session.lastCategory = 'contact';
@@ -1895,7 +2273,7 @@ async function handleUserText(from, text, session, customerName) {
   const ai = await aiResearch(cleanText, session, news);
   const result = ai.ok ? ai : fallbackFromNews(cleanText, news, session);
 
-  // Lock session directly to AI's exact topic (clear stale lastServiceKey!)
+  trackServiceStat(result.topicTitle);
   session.lastCategory = BANNER_THEME[result.category] ? result.category : 'welcome';
   session.lastServiceKey = null;
   session.lastTopicTitle = result.topicTitle;
@@ -1913,28 +2291,87 @@ async function handleUserText(from, text, session, customerName) {
 }
 
 /* =========================================================================
-   ROUTES & DIAGNOSTICS
+   ROUTES, QR STANDEE POSTER & DIAGNOSTICS
    ========================================================================= */
 app.get('/', (_req, res) => {
   res
     .status(200)
     .type('text/plain')
-    .send(`STAR E-MITRA & SK-Emitra Bot v8.1 LIVE! (${nowIST()}) | 35+ Services | 14 Banners`);
+    .send(`STAR E-MITRA & SK-Emitra Bot v9.0 LIVE! (${nowIST()}) | Admin + Sheets + QR Ready`);
 });
 
 app.get('/health', (_req, res) => {
+  ensureTodayStats();
   res.json({
     ok: true,
-    version: '8.1',
+    version: '9.0',
     sharpLoaded: Boolean(sharp),
     hasWhatsAppToken: Boolean(WHATSAPP_TOKEN),
     hasPhoneNumberId: Boolean(PHONE_NUMBER_ID),
     hasGeminiKey: Boolean(GEMINI_API_KEY),
+    googleSheetConnected: Boolean(GOOGLE_SHEET_WEBHOOK_URL),
+    activeNotice: activeNotice || null,
+    todayUsers: dailyStats.uniqueUsers.size,
+    todayLeads: dailyStats.leadsCount,
     uptimeSec: Math.round(process.uptime()),
-    sessionsActive: sessions.size,
-    bannersCached: bannerCache.size,
     time: nowIST(),
   });
+});
+
+app.get('/qr-poster', (_req, res) => {
+  const qrImgUrl =
+    'https://api.qrserver.com/v1/create-qr-code/?size=480x480&ecc=H&margin=2&data=' +
+    encodeURIComponent(`https://wa.me/${BOT_WA}?text=Hi`);
+  res.type('html').send(`<!doctype html>
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STAR E-MITRA — Counter QR Standee</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,'Noto Sans Devanagari',Arial,sans-serif;background:#0f172a;color:#fff;padding:18px;display:flex;flex-direction:column;align-items:center}
+  .bar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;justify-content:center}
+  .btn{border:0;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;font-size:14px}
+  .gold{background:#fbbf24;color:#081730}.green{background:#22c55e;color:#fff}
+  .poster{width:210mm;max-width:100%;background:linear-gradient(160deg,#06132b,#0d2552 50%,#040d1e);border:4px solid #fbbf24;border-radius:18px;overflow:hidden;text-align:center}
+  .top{height:10px;background:#fbbf24}
+  .hd{padding:20px 18px 10px}
+  .pill{display:inline-block;background:rgba(251,191,36,.16);border:1.5px solid #fbbf24;color:#fde68a;padding:6px 14px;border-radius:99px;font-size:13px;font-weight:700;margin-bottom:10px}
+  h1{font-size:36px;color:#fde68a;letter-spacing:1px}
+  .sub{color:#93c5fd;font-size:14px;font-weight:700;margin-top:6px}
+  .cta{display:inline-block;background:#16a34a;color:#fff;padding:10px 20px;border-radius:12px;font-size:19px;font-weight:800;margin:14px 18px}
+  .qrf{display:inline-block;background:#fbbf24;padding:6px;border-radius:20px;margin:6px auto 12px}
+  .qrb{background:#fff;padding:16px;border-radius:16px}
+  .qrb img{width:240px;height:240px;display:block}
+  .num{margin-top:10px;background:#075e54;color:#fff;padding:6px 16px;border-radius:99px;font-weight:700;font-size:15px}
+  .grid{margin:10px 22px 16px;padding:14px;border:1.5px solid rgba(251,191,36,.35);border-radius:12px;background:rgba(255,255,255,.05);display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;text-align:left;font-size:13.5px}
+  .ft{background:rgba(0,0,0,.45);border-top:2px solid #fbbf24;padding:14px 18px;font-size:14px;color:#fde68a;font-weight:700}
+  .ft p{margin-top:6px;color:#fff}
+  @media print{body{background:#fff;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.bar{display:none}.poster{border-radius:0}}
+</style></head><body>
+  <div class="bar">
+    <button class="btn gold" onclick="window.print()">🖨️ Print / Save PDF</button>
+    <a class="btn green" href="${qrImgUrl}" download="STAR-EMITRA-QR.png" target="_blank" style="text-decoration:none">📥 QR PNG डाउनलोड</a>
+  </div>
+  <div class="poster">
+    <div class="top"></div>
+    <div class="hd">
+      <div class="pill">⭐ 24×7 डिजिटल व्हाट्सएप हेल्पडेस्क • किशनगढ़</div>
+      <h1>STAR E-MITRA &amp; SK-Emitra</h1>
+      <div class="sub">CSC CENTER • BANK OF BARODA BC • IIBF EXAM CENTER</div>
+    </div>
+    <div class="cta">📱 स्कैन करें — 24×7 सरकारी नौकरी, दस्तावेज़ व सेवा जानकारी पाएं!</div><br>
+    <div class="qrf"><div class="qrb"><img src="${qrImgUrl}" alt="WhatsApp QR"><div class="num">WhatsApp Bot: +91 80006 51016</div></div></div>
+    <div class="grid">
+      <div>✔ आधार मोबाइल लिंक व बाल आधार</div><div>✔ पैन, जन आधार, वोटर, आभा व PVC</div>
+      <div>✔ विवाह, जन्म, मृत्यु, जाति, आय, मूल</div><div>✔ पुलिस वेरिफिकेशन, जमाबंदी, ई-स्टाम्प</div>
+      <div>✔ ITR, उद्यम (MSME), BRN व PF निकासी</div><div>✔ सरकारी भर्ती फॉर्म, RS-CIT व IIBF सेन्टर</div>
+      <div>✔ पासपोर्ट, DL व IRCTC ट्रेन टिकट</div><div>✔ बैंक ऑफ़ बड़ौदा BC, AEPS, जीवन प्रमाण</div>
+    </div>
+    <div class="ft">
+      📍 ${SHOP_ADDR_HI}
+      <p>👤 शेख फ़िरोज़: ${OWNER_NUM} &nbsp;|&nbsp; 👤 कलीम: ${OP2_NUM} &nbsp;|&nbsp; ⏰ रोज़ 9AM–8PM</p>
+    </div>
+  </div>
+</body></html>`);
 });
 
 app.get('/banner/:key.png', async (req, res) => {
@@ -1958,14 +2395,14 @@ app.get('/preview-banners', (_req, res) => {
       `<div class="meta"><b>${k}</b><span>${BANNER_THEME[k].title}</span></div></div>`
   ).join('');
   res.type('html').send(
-    `<!doctype html><html><head><meta charset="utf-8"><title>STAR E-MITRA v8.1 Banners</title>` +
+    `<!doctype html><html><head><meta charset="utf-8"><title>STAR E-MITRA v9.0 Banners</title>` +
       `<style>body{font-family:system-ui,Arial;background:#041028;color:#fff;margin:0;padding:24px}` +
       `h1{color:#fbbf24;margin:0 0 8px}p{color:#94a3b8;margin:0 0 24px}` +
       `.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:20px}` +
       `.card{background:#0b1e3a;border-radius:12px;overflow:hidden;border:1px solid #1e293b}` +
       `.card img{width:100%;display:block}.meta{padding:12px 16px;display:flex;justify-content:space-between;font-size:13px}` +
       `.meta b{color:#fbbf24;text-transform:uppercase}.meta span{color:#94a3b8}</style></head>` +
-      `<body><h1>STAR E-MITRA v8.1 — Studio Banner Gallery</h1>` +
+      `<body><h1>STAR E-MITRA v9.0 — Studio Banner Gallery</h1>` +
       `<p>${BANNER_KEYS.length} banners • version ${BANNER_VERSION} • zero-overlap vector SVG -> PNG</p>` +
       `<div class="grid">${cards}</div></body></html>`
   );
@@ -2030,14 +2467,15 @@ app.post('/webhook', (req, res) => {
    STARTUP
    ========================================================================= */
 app.listen(PORT, () => {
-  log(`🚀 STAR E-MITRA & SK-Emitra v8.1 LIVE on port ${PORT} | sharp=${Boolean(sharp)}`);
+  log(`🚀 STAR E-MITRA & SK-Emitra v9.0 LIVE on port ${PORT} | sharp=${Boolean(sharp)}`);
+  loadSavedNoticeFromSheet().catch(() => {});
   (async () => {
     if (!sharp) return;
     try {
       for (const k of ['welcome', 'jobs_exams', 'contact', 'certificates', 'banking']) {
         await getBannerBuffer(k);
       }
-      log('Critical banners pre-warmed ✅');
+      log('Priority banners pre-warmed ✅');
     } catch (e) {
       log('pre-warm warn:', e.message);
     }
