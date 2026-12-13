@@ -1,5 +1,5 @@
 /* =========================================================================
-   STAR E-MITRA & SK-Emitra — Enterprise Zero-Cost WhatsApp Bot v11.1
+   STAR E-MITRA & SK-Emitra — Enterprise Zero-Cost WhatsApp Bot v11.2
    • Persistent Supabase PostgreSQL Storage (Zero extra npm packages!)
    • Multi-Agent Live Inbox Dashboard (Shekh Firoz + Kaleem Separate PINs)
    • Direct Reply from Computer + Assign Agent + Pause/Resume Bot per Chat
@@ -35,9 +35,17 @@ const META_APP_SECRET = (process.env.META_APP_SECRET || '').trim();
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const GOOGLE_SHEET_WEBHOOK_URL = (process.env.GOOGLE_SHEET_WEBHOOK_URL || '').trim();
 
-// Zero-Cost Persistent DB (Supabase Free REST API)
-const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_KEY || '').trim();
+// Zero-Cost Persistent DB (Supabase Free REST API — accepts all common env names)
+const SUPABASE_URL = (process.env.SUPABASE_URL || '')
+  .trim()
+  .replace(/\/rest\/v1\/?$/i, '')
+  .replace(/\/+$/, '');
+const SUPABASE_SERVICE_KEY = (
+  process.env.SUPABASE_SERVICE_KEY ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_KEY ||
+  ''
+).trim();
 
 // Multi-Agent Dashboard PINs
 const FIROZ_PIN = (process.env.FIROZ_PIN || process.env.ADMIN_DASHBOARD_PIN || '7849').trim();
@@ -77,7 +85,7 @@ const SHOP_ADDR_EN =
 const SHOP_MAPS = `https://www.google.com/maps?q=${SHOP_LAT},${SHOP_LNG}`;
 const WEBSITE = 'https://shekh-firoz.netlify.app/';
 const BRAND_FOOTER = '⭐ STAR E-MITRA • SK-Emitra • किशनगढ़';
-const BANNER_VERSION = 'v111';
+const BANNER_VERSION = 'v112';
 const BANNERS_DIR = path.join(__dirname, 'banners');
 
 /* -------------------------------------------------------------------------
@@ -297,6 +305,8 @@ setInterval(() => {
 /* =========================================================================
    SUPABASE ZERO-DEPENDENCY REST PERSISTENCE LAYER
    ========================================================================= */
+const supabaseStatus = { verified: false, lastError: null };
+
 function hasSupabase() {
   return Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY);
 }
@@ -307,9 +317,11 @@ async function sbFetch(endpoint, { method = 'GET', body, prefer } = {}) {
   const t = setTimeout(() => ctrl.abort(), 7000);
   const headers = {
     apikey: SUPABASE_SERVICE_KEY,
-    Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
     'Content-Type': 'application/json',
   };
+  if (!SUPABASE_SERVICE_KEY.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${SUPABASE_SERVICE_KEY}`;
+  }
   if (prefer) headers.Prefer = prefer;
 
   try {
@@ -324,12 +336,16 @@ async function sbFetch(endpoint, { method = 'GET', body, prefer } = {}) {
     let data = null;
     try { data = txt ? JSON.parse(txt) : null; } catch {}
     if (!res.ok) {
+      supabaseStatus.lastError = `HTTP ${res.status}: ${txt.slice(0, 140)}`;
       log(`Supabase ${method} ${endpoint} HTTP ${res.status}:`, txt.slice(0, 200));
       return { ok: false, status: res.status, data };
     }
+    supabaseStatus.verified = true;
+    supabaseStatus.lastError = null;
     return { ok: true, data };
   } catch (e) {
     clearTimeout(t);
+    supabaseStatus.lastError = e.message;
     log(`Supabase ${method} exception:`, e.message);
     return { ok: false, error: e.message };
   }
@@ -1007,7 +1023,7 @@ async function handleAdminCommand(from, rawText) {
   if (cmd === '/admin' || cmd === '/helpadmin') {
     await sendText(
       from,
-      `🛡️ *STAR E-MITRA Admin Panel (v11.1)*\n` +
+      `🛡️ *STAR E-MITRA Admin Panel (v11.2)*\n` +
         `_अधिकृत ऑपरेटर: ${adminName}_\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
         `📊 */stats* — आज के ग्राहक, वॉइस/फ़ोटो/फ़्लो व रीड रेट\n` +
@@ -1039,7 +1055,7 @@ async function handleAdminCommand(from, rawText) {
 
     await sendText(
       from,
-      `📊 *STAR E-MITRA v11.1 — आज की लाइव रिपोर्ट*\n` +
+      `📊 *STAR E-MITRA v11.2 — आज की लाइव रिपोर्ट*\n` +
         `📅 ${nowIST()}\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
         `👥 *ग्राहक:* ${dailyStats.uniqueUsers.size} | 💬 *मैसेज:* ${dailyStats.totalMessages}\n` +
@@ -1112,7 +1128,7 @@ async function handleAdminCommand(from, rawText) {
     });
     await sendText(
       from,
-      `🧪 *v11.1 लीड सिस्टम टेस्ट रिपोर्ट:*\n` +
+      `🧪 *v11.2 लीड सिस्टम टेस्ट रिपोर्ट:*\n` +
         `🗄️ Supabase DB: ${res.supabaseSaved ? '✅ सेव हुई' : 'ℹ️ सेटअप बाकी'}\n` +
         `📑 Google Sheets: ${res.sheetSaved ? '✅ सेव हुई' : '⚠️ चेक करें'}\n` +
         `✈️ Telegram Backup: ${TELEGRAM_BOT_TOKEN ? '✅ भेजा गया' : 'ℹ️ सेटअप बाकी'}`,
@@ -2710,7 +2726,7 @@ app.get('/api/dashboard-data', requireAgentAuth, async (req, res) => {
 
   res.json({
     ok: true,
-    version: '11.1',
+    version: '11.2',
     agent: req.agent,
     today: nowIST(),
     integrations: {
@@ -2928,6 +2944,7 @@ app.get('/dashboard', (_req, res) => {
             </div>
           </div>
           <div class="chat-msgs" id="chatMsgs"><div style="margin:auto;color:#64748b;font-size:13px">कंप्यूटर से सीधे ग्राहक से WhatsApp चैट करें।</div></div>
+          <div id="replyStatus" style="padding:0 12px 4px;font-size:12px;color:#fbbf24"></div>
           <div class="chat-ft">
             <input id="replyInput" style="flex:1" placeholder="यहाँ सीधा रिप्लाई लिखें (Enter दबाएँ)..." onkeydown="if(event.key==='Enter')sendDirectReply()"/>
             <button class="btn green" onclick="sendDirectReply()">📤 भेजें</button>
@@ -3198,17 +3215,26 @@ app.get('/dashboard', (_req, res) => {
   }
 
   async function sendDirectReply() {
-    if (!currentWaId) return alert('पहले बाएँ से ग्राहक चुनें');
+    var st = document.getElementById('replyStatus');
+    if (!currentWaId) {
+      st.textContent = '⚠️ पहले बाएँ से किसी ग्राहक को चुनें।';
+      return;
+    }
     var inp = document.getElementById('replyInput');
     var text = inp.value.trim();
     if (!text) return;
     inp.value = '';
+    st.textContent = '⏳ भेजा जा रहा है...';
     var res = await fetch('/api/inbox/reply', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-pin': savedPin },
       body: JSON.stringify({ waId: currentWaId, text: text }),
     });
-    if (!res.ok) alert('रिप्लाई भेजने में त्रुटि (24h विंडो चेक करें)');
+    if (!res.ok) {
+      st.textContent = '❌ रिप्लाई भेजने में त्रुटि (24h विंडो या नेटवर्क चेक करें)।';
+    } else {
+      st.textContent = '';
+    }
     openConvo(currentWaId, false);
   }
 
@@ -3288,16 +3314,18 @@ app.get('/download-price-list.doc', (_req, res) => {
    CORE ROUTES, QR POSTER, BANNERS & SECURE META WEBHOOK
    ========================================================================= */
 app.get('/', (_req, res) => {
-  res.status(200).type('text/plain').send(`STAR E-MITRA & SK-Emitra Bot v11.1 LIVE! (${nowIST()})`);
+  res.status(200).type('text/plain').send(`STAR E-MITRA & SK-Emitra Bot v11.2 LIVE! (${nowIST()})`);
 });
 
 app.get('/health', (_req, res) => {
   ensureTodayStats();
   res.json({
     ok: true,
-    version: '11.1',
+    version: '11.2',
     sharpLoaded: Boolean(sharp),
     supabaseConnected: hasSupabase(),
+    supabaseVerified: supabaseStatus.verified,
+    supabaseLastError: supabaseStatus.lastError,
     googleSheetConnected: Boolean(GOOGLE_SHEET_WEBHOOK_URL),
     whatsappFlowActive: Boolean(WA_FLOW_ID),
     hmacSecurityActive: Boolean(META_APP_SECRET),
@@ -3393,7 +3421,7 @@ app.post('/webhook', (req, res) => {
    STARTUP
    ========================================================================= */
 app.listen(PORT, () => {
-  log(`🚀 STAR E-MITRA & SK-Emitra v11.1 LIVE on port ${PORT} | sharp=${Boolean(sharp)} | supabase=${hasSupabase()}`);
+  log(`🚀 STAR E-MITRA & SK-Emitra v11.2 LIVE on port ${PORT} | sharp=${Boolean(sharp)} | supabase=${hasSupabase()}`);
   hydrateFromSupabase().then(() => loadSavedNoticeFromSheet()).catch(() => {});
   (async () => {
     if (!sharp) return;
