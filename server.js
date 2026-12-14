@@ -1,5 +1,5 @@
 /* =========================================================================
-   STAR E-MITRA & SK-Emitra — Enterprise Zero-Cost WhatsApp Bot v11.2
+   STAR E-MITRA & SK-Emitra — Enterprise Zero-Cost WhatsApp Bot v11.3
    • Persistent Supabase PostgreSQL Storage (Zero extra npm packages!)
    • Multi-Agent Live Inbox Dashboard (Shekh Firoz + Kaleem Separate PINs)
    • Direct Reply from Computer + Assign Agent + Pause/Resume Bot per Chat
@@ -7,7 +7,7 @@
    • Native WhatsApp Flows Multi-Step Form Support (Static Flow JSON Ready)
    • HMAC-SHA256 Webhook Security + Sent/Delivered/Read/Failed Tracking
    • Upgraded Voice AI (Marwari/Hindi Transcript Save + Voice-to-Lead)
-   • Funnel Analytics + Content Gap Report + Optional Free Telegram 24x7 Alert
+   • Funnel Analytics + Content Gap Report + Google Sheets Live Sync
    ========================================================================= */
 
 'use strict';
@@ -54,13 +54,6 @@ const KALEEM_PIN = (process.env.KALEEM_PIN || '8890').trim();
 // Native WhatsApp Flow ID (Optional — Publish static flow in Meta Manager)
 const WA_FLOW_ID = (process.env.WA_FLOW_ID || '').trim();
 
-// Optional 100% Free 24x7 Backup Alerts via Telegram Bot
-const TELEGRAM_BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
-const TELEGRAM_CHAT_IDS = (process.env.TELEGRAM_CHAT_IDS || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
-
 const GRAPH_VERSION = 'v22.0';
 const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
 const HOSTED_URL = (
@@ -85,7 +78,7 @@ const SHOP_ADDR_EN =
 const SHOP_MAPS = `https://www.google.com/maps?q=${SHOP_LAT},${SHOP_LNG}`;
 const WEBSITE = 'https://shekh-firoz.netlify.app/';
 const BRAND_FOOTER = '⭐ STAR E-MITRA • SK-Emitra • किशनगढ़';
-const BANNER_VERSION = 'v112';
+const BANNER_VERSION = 'v113';
 const BANNERS_DIR = path.join(__dirname, 'banners');
 
 /* -------------------------------------------------------------------------
@@ -336,9 +329,10 @@ async function sbFetch(endpoint, { method = 'GET', body, prefer } = {}) {
     let data = null;
     try { data = txt ? JSON.parse(txt) : null; } catch {}
     if (!res.ok) {
-      supabaseStatus.lastError = `HTTP ${res.status}: ${txt.slice(0, 140)}`;
+      const errMsg = data?.message || txt.slice(0, 140) || `HTTP ${res.status}`;
+      supabaseStatus.lastError = `HTTP ${res.status}: ${errMsg}`;
       log(`Supabase ${method} ${endpoint} HTTP ${res.status}:`, txt.slice(0, 200));
-      return { ok: false, status: res.status, data };
+      return { ok: false, status: res.status, error: errMsg, data };
     }
     supabaseStatus.verified = true;
     supabaseStatus.lastError = null;
@@ -846,7 +840,7 @@ async function sendListMenu(to, { headerText, bodyText, footerText, buttonLabel,
 }
 
 /* =========================================================================
-   GOOGLE SHEETS + FREE 24x7 TELEGRAM BACKUP + DUAL-ADMIN WHATSAPP ALERTS
+   GOOGLE SHEETS + DUAL-ADMIN WHATSAPP ALERTS
    ========================================================================= */
 async function postToGoogleSheet(payload) {
   if (!GOOGLE_SHEET_WEBHOOK_URL) return { ok: false, reason: 'not_configured' };
@@ -867,20 +861,6 @@ async function postToGoogleSheet(payload) {
     clearTimeout(t);
     return { ok: false, error: e.message };
   }
-}
-
-async function sendTelegramBackupAlert(text) {
-  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_IDS.length) return false;
-  await Promise.allSettled(
-    TELEGRAM_CHAT_IDS.map((chatId) =>
-      fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 3900), disable_web_page_preview: true }),
-      })
-    )
-  );
-  return true;
 }
 
 async function loadSavedNoticeFromSheet() {
@@ -997,12 +977,11 @@ async function notifyAdminsAndSaveLead({
     dbPromise,
   ]);
 
-  sendTelegramBackupAlert(alertMsg.replace(/\*/g, '')).catch(() => {});
-
   return {
     ok: true,
     sheetSaved: sheetResult.ok,
     supabaseSaved: dbResult.ok,
+    supabaseError: dbResult.ok ? null : dbResult.error || 'save_failed',
     adminResults: adminDeliveries.map((d) => (d.status === 'fulfilled' ? d.value : { ok: false })),
   };
 }
@@ -1023,16 +1002,30 @@ async function handleAdminCommand(from, rawText) {
   if (cmd === '/admin' || cmd === '/helpadmin') {
     await sendText(
       from,
-      `🛡️ *STAR E-MITRA Admin Panel (v11.2)*\n` +
+      `🛡️ *STAR E-MITRA Admin Panel (v11.3)*\n` +
         `_अधिकृत ऑपरेटर: ${adminName}_\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
         `📊 */stats* — आज के ग्राहक, वॉइस/फ़ोटो/फ़्लो व रीड रेट\n` +
         `📢 */notice <संदेश>* — वेलकम कार्ड पर ताज़ा सूचना लगाएं\n` +
         `🗑️ */clearnotice* — लगी हुई सूचना हटाएं\n` +
         `📋 */leads* — आज की आखिरी 5 लीड्स देखें\n` +
+        `▶️ */resume* — अपना (या /resume 91xxxx) रुका हुआ बॉट चालू करें\n` +
         `🧪 */testlead* — Supabase + Sheet + Alert टेस्ट करें\n\n` +
         `💻 *Multi-Agent Live Inbox Dashboard:*\n${HOSTED_URL}/dashboard\n` +
         `_(Shekh Firoz PIN: ${FIROZ_PIN} | Kaleem PIN: ${KALEEM_PIN})_`,
+      false,
+      'bot',
+      true
+    );
+    return true;
+  }
+
+  if (cmd === '/resume' || cmd === '/unpause') {
+    const targetWa = argText ? argText.replace(/\D/g, '') : from;
+    await upsertConversation(targetWa, { bot_paused: false });
+    await sendText(
+      from,
+      `▶️ *बॉट फिर से चालू हो गया है!*\n📱 नंबर: ${formatPhoneDisplay(targetWa)}\nअब *Hi* या कोई भी सवाल भेजकर टेस्ट करें।`,
       false,
       'bot',
       true
@@ -1053,19 +1046,22 @@ async function handleAdminCommand(from, rawText) {
         ? `${Math.round((deliveryStats.read / deliveryStats.delivered) * 100)}%`
         : '—';
 
+    const myPaused = Boolean(conversationsMap.get(from)?.bot_paused);
+
     await sendText(
       from,
-      `📊 *STAR E-MITRA v11.2 — आज की लाइव रिपोर्ट*\n` +
+      `📊 *STAR E-MITRA v11.3 — आज की लाइव रिपोर्ट*\n` +
         `📅 ${nowIST()}\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
         `👥 *ग्राहक:* ${dailyStats.uniqueUsers.size} | 💬 *मैसेज:* ${dailyStats.totalMessages}\n` +
         `🔥 *लीड्स:* ${dailyStats.leadsCount} | 📝 *Flow फॉर्म:* ${dailyStats.flowCount}\n` +
         `🎤 *वॉइस AI:* ${dailyStats.voiceCount} | 👁️ *फ़ोटो AI:* ${dailyStats.imageCount}\n` +
         `✅ *रीड रेट (ब्लू टिक):* ${readRate}\n` +
-        `🗄️ *Supabase DB:* ${hasSupabase() ? '✅ Connected' : '⚠️ मेमोरी मोड'}\n` +
+        `🗄️ *Supabase DB:* ${hasSupabase() && supabaseStatus.verified ? '✅ Connected' : '⚠️ चेक करें'}\n` +
         `📑 *Google Sheets:* ${GOOGLE_SHEET_WEBHOOK_URL ? '✅ Connected' : '⚠️ सेट नहीं'}\n` +
-        `✈️ *Telegram 24×7:* ${TELEGRAM_BOT_TOKEN ? '✅ Active' : 'ℹ️ सेट नहीं'}\n\n` +
-        `🏆 *टॉप पूछताछ:*\n${topServices || '• अभी कोई डेटा नहीं'}\n\n` +
+        `🔒 *HMAC Security:* ${META_APP_SECRET ? '✅ Active' : 'ℹ️ सेट नहीं'}\n` +
+        (myPaused ? `⏸️ *ध्यान दें:* आपके नंबर पर Bot Pause है — चालू करने के लिए */resume* भेजें!\n` : '') +
+        `\n🏆 *टॉप पूछताछ:*\n${topServices || '• अभी कोई डेटा नहीं'}\n\n` +
         `📢 *नोटिस:* ${activeNotice || 'कोई नहीं'}`,
       false,
       'bot',
@@ -1121,17 +1117,17 @@ async function handleAdminCommand(from, rawText) {
     const res = await notifyAdminsAndSaveLead({
       customerWa: from,
       customerName: `${adminName} (Test Lead)`,
-      serviceTitle: 'विवाह प्रमाण पत्र (v11 Test)',
+      serviceTitle: 'विवाह प्रमाण पत्र (v11.3 Test)',
       source: 'Admin /testlead',
       note: 'Supabase + Google Sheets + Dual Alert टेस्ट सफल!',
       forceBypassCooldown: true,
     });
     await sendText(
       from,
-      `🧪 *v11.2 लीड सिस्टम टेस्ट रिपोर्ट:*\n` +
-        `🗄️ Supabase DB: ${res.supabaseSaved ? '✅ सेव हुई' : 'ℹ️ सेटअप बाकी'}\n` +
+      `🧪 *v11.3 लीड सिस्टम टेस्ट रिपोर्ट:*\n` +
+        `🗄️ Supabase DB: ${res.supabaseSaved ? '✅ सेव हुई' : `❌ त्रुटि (${res.supabaseError || 'चेक करें'})`}\n` +
         `📑 Google Sheets: ${res.sheetSaved ? '✅ सेव हुई' : '⚠️ चेक करें'}\n` +
-        `✈️ Telegram Backup: ${TELEGRAM_BOT_TOKEN ? '✅ भेजा गया' : 'ℹ️ सेटअप बाकी'}`,
+        `🔒 HMAC Security: ${META_APP_SECRET ? '✅ Active' : 'ℹ️ सेट नहीं'}`,
       false,
       'bot',
       true
@@ -1860,7 +1856,16 @@ const GEMINI_TEXT_MODELS = [
   'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
   'gemma-4-31b-it',
+];
+
+const GEMINI_MULTIMODAL_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
 ];
 
 const GEMINI_MULTIMODAL_MODELS = [
@@ -2726,15 +2731,14 @@ app.get('/api/dashboard-data', requireAgentAuth, async (req, res) => {
 
   res.json({
     ok: true,
-    version: '11.2',
+    version: '11.3',
     agent: req.agent,
     today: nowIST(),
     integrations: {
-      supabase: hasSupabase(),
+      supabase: hasSupabase() && supabaseStatus.verified,
       googleSheets: Boolean(GOOGLE_SHEET_WEBHOOK_URL),
       whatsappFlow: Boolean(WA_FLOW_ID),
       webhookSecurity: Boolean(META_APP_SECRET),
-      telegram24x7: Boolean(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_IDS.length),
     },
     activeNotice,
     stats: {
@@ -3120,8 +3124,7 @@ app.get('/dashboard', (_req, res) => {
       ['Supabase DB', ig.supabase],
       ['Google Sheets', ig.googleSheets],
       ['WhatsApp Flows', ig.whatsappFlow],
-      ['HMAC Security', ig.webhookSecurity],
-      ['Telegram 24x7', ig.telegram24x7]
+      ['HMAC Security', ig.webhookSecurity]
     ].map(function(item) {
       var k = item[0], v = item[1];
       return '<span class="badge ' + (v ? 'b-green' : 'b-blue') + '">' + (v ? '✅ ' : '⚙️ ') + k + '</span>';
@@ -3314,14 +3317,14 @@ app.get('/download-price-list.doc', (_req, res) => {
    CORE ROUTES, QR POSTER, BANNERS & SECURE META WEBHOOK
    ========================================================================= */
 app.get('/', (_req, res) => {
-  res.status(200).type('text/plain').send(`STAR E-MITRA & SK-Emitra Bot v11.2 LIVE! (${nowIST()})`);
+  res.status(200).type('text/plain').send(`STAR E-MITRA & SK-Emitra Bot v11.3 LIVE! (${nowIST()})`);
 });
 
 app.get('/health', (_req, res) => {
   ensureTodayStats();
   res.json({
     ok: true,
-    version: '11.2',
+    version: '11.3',
     sharpLoaded: Boolean(sharp),
     supabaseConnected: hasSupabase(),
     supabaseVerified: supabaseStatus.verified,
@@ -3329,7 +3332,6 @@ app.get('/health', (_req, res) => {
     googleSheetConnected: Boolean(GOOGLE_SHEET_WEBHOOK_URL),
     whatsappFlowActive: Boolean(WA_FLOW_ID),
     hmacSecurityActive: Boolean(META_APP_SECRET),
-    telegramBackupActive: Boolean(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_IDS.length),
     customRatesCount: Object.keys(customRates).length,
     todayUsers: dailyStats.uniqueUsers.size,
     todayLeads: dailyStats.leadsCount,
@@ -3359,7 +3361,7 @@ app.get('/banner/:key.png', async (req, res) => {
 
 app.get('/preview-banners', (_req, res) => {
   const cards = BANNER_KEYS.map((k) => `<div class="card"><img src="/banner/${k}.png?v=${BANNER_VERSION}" alt="${k}"/><div class="meta"><b>${k}</b><span>${BANNER_THEME[k].title}</span></div></div>`).join('');
-  res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><title>STAR E-MITRA v11 Banners</title><style>body{font-family:system-ui;background:#041028;color:#fff;margin:0;padding:24px}h1{color:#fbbf24;margin:0 0 18px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:18px}.card{background:#0b1e3a;border-radius:12px;overflow:hidden;border:1px solid #1e293b}.card img{width:100%;display:block}.meta{padding:10px 14px;display:flex;justify-content:space-between;font-size:13px}.meta b{color:#fbbf24}</style></head><body><h1>STAR E-MITRA v11.1 — Banners</h1><div class="grid">${cards}</div></body></html>`);
+  res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><title>STAR E-MITRA v11.3 Banners</title><style>body{font-family:system-ui;background:#041028;color:#fff;margin:0;padding:24px}h1{color:#fbbf24;margin:0 0 18px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:18px}.card{background:#0b1e3a;border-radius:12px;overflow:hidden;border:1px solid #1e293b}.card img{width:100%;display:block}.meta{padding:10px 14px;display:flex;justify-content:space-between;font-size:13px}.meta b{color:#fbbf24}</style></head><body><h1>STAR E-MITRA v11.3 — Banners</h1><div class="grid">${cards}</div></body></html>`);
 });
 
 app.get('/test-ai', async (req, res) => {
@@ -3421,7 +3423,7 @@ app.post('/webhook', (req, res) => {
    STARTUP
    ========================================================================= */
 app.listen(PORT, () => {
-  log(`🚀 STAR E-MITRA & SK-Emitra v11.2 LIVE on port ${PORT} | sharp=${Boolean(sharp)} | supabase=${hasSupabase()}`);
+  log(`🚀 STAR E-MITRA & SK-Emitra v11.3 LIVE on port ${PORT} | sharp=${Boolean(sharp)} | supabase=${hasSupabase()}`);
   hydrateFromSupabase().then(() => loadSavedNoticeFromSheet()).catch(() => {});
   (async () => {
     if (!sharp) return;
