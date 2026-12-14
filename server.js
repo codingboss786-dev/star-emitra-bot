@@ -604,38 +604,6 @@ async function saveAppTracker() {
 async function saveShopSettings() {
   return dbSaveKV('SHOP_SETTINGS', shopSettings);
 }
-    if (ratesKv && typeof ratesKv === 'object') {
-      customRates = ratesKv;
-    }
-    if (convosRes.ok && Array.isArray(convosRes.data)) {
-      for (const c of convosRes.data) {
-        if (c.wa_id) conversationsMap.set(c.wa_id, c);
-      }
-    }
-    if (leadsRes.ok && Array.isArray(leadsRes.data)) {
-      recentLeads.length = 0;
-      for (const l of leadsRes.data) {
-        recentLeads.push({
-          id: l.id,
-          timestamp: l.timestamp_ist || '',
-          date: l.date_iso || '',
-          customerName: l.customer_name || 'Customer',
-          customerPhone: l.customer_phone || '',
-          customerWa: l.customer_wa || '',
-          service: l.service || '',
-          source: l.source || '',
-          note: l.note || '',
-          assignedTo: l.assigned_to || 'Unassigned',
-          status: l.status || 'New',
-          formJson: l.form_json || null,
-        });
-      }
-    }
-    log(`Supabase hydrated ✅ (convos=${conversationsMap.size}, leads=${recentLeads.length}, rates=${Object.keys(customRates).length})`);
-  } catch (e) {
-    log('Supabase hydration warning:', e.message);
-  }
-}
 
 /* -------------------------------------------------------------------------
    WHATSAPP CLOUD API + MEDIA DOWNLOAD HELPERS
@@ -1690,229 +1658,6 @@ async function getBannerBuffer(key) {
 function bannerUrl(key) {
   const safeKey = BANNER_THEME[key] ? key : 'welcome';
   return `${HOSTED_URL}/banner/${safeKey}.png?v=${BANNER_VERSION}_${bannerRev}`;
-}
-
-  return false;
-}
-
-/* =========================================================================
-   STUDIO 14-BANNER SVG ENGINE
-   ========================================================================= */
-const BANNER_KEYS = [
-  'welcome', 'aadhaar', 'cards_print', 'certificates', 'marriage',
-  'birth', 'caste', 'business_tax', 'jobs_exams', 'travel_rto',
-  'banking', 'pension_schemes', 'telecom', 'contact',
-];
-
-const BANNER_THEME = {
-  welcome: {
-    gradient: ['#041028', '#0d2a5c', '#030b1c'],
-    accent: '#fbbf24', accent2: '#f59e0b',
-    title: 'STAR E-MITRA', title2: '& SK-EMITRA CENTER',
-    subtitle: '35+ Govt • Banking • Voice & Photo AI Desk',
-    pill: '24x7 SMART AI ASSISTANT', icon: 'star',
-  },
-  aadhaar: {
-    gradient: ['#041f3d', '#0c4a6e', '#010b1a'],
-    accent: '#38bdf8', accent2: '#0ea5e9',
-    title: 'AADHAAR SERVICES', title2: 'MOBILE & BAL AADHAAR',
-    subtitle: 'Mobile Link | Child Aadhaar | Address & Download',
-    pill: 'UIDAI SERVICE DESK', icon: 'fingerprint',
-  },
-  cards_print: {
-    gradient: ['#1a1a2e', '#2d2d4a', '#0a0a1a'],
-    accent: '#facc15', accent2: '#f59e0b',
-    title: 'SMART CARDS & PVC', title2: 'PAN • JAN AADHAAR • VOTER',
-    subtitle: 'ABHA | e-Shram | 5-Min HD PVC & Photo Print',
-    pill: 'INSTANT SMART CARD', icon: 'chip',
-  },
-  certificates: {
-    gradient: ['#0c3a35', '#0f766e', '#031a18'],
-    accent: '#5eead4', accent2: '#14b8a6',
-    title: 'GOVT CERTIFICATES', title2: 'JAMABANDI • STAMP • PV',
-    subtitle: 'Income | Domicile | Police Verif. | e-Stamp',
-    pill: 'OFFICIAL REVENUE DESK', icon: 'seal',
-  },
-  marriage: {
-    gradient: ['#4a0d2a', '#9f1239', '#2d0417'],
-    accent: '#fde68a', accent2: '#fbbf24',
-    title: 'MARRIAGE CERTIFICATE', title2: 'VIVAH PRAMAN PATRA',
-    subtitle: 'Pehchan Portal Registration | 7-15 Working Days',
-    pill: 'RAJASTHAN GOVT SEVA', icon: 'rings',
-  },
-  birth: {
-    gradient: ['#052e2b', '#065f46', '#021613'],
-    accent: '#6ee7b7', accent2: '#10b981',
-    title: 'BIRTH & DEATH', title2: 'CERTIFICATE SERVICES',
-    subtitle: 'Pehchan Portal | New Entry | Late Registration',
-    pill: 'PEHCHAN PORTAL DESK', icon: 'baby',
-  },
-  caste: {
-    gradient: ['#3b1d06', '#92400e', '#1f0d03'],
-    accent: '#fcd34d', accent2: '#f59e0b',
-    title: 'CASTE & EWS', title2: 'CERTIFICATE DESK',
-    subtitle: 'OBC | SC | ST | MBC | EWS - State & Central',
-    pill: 'REVENUE DEPARTMENT', icon: 'shield',
-  },
-  business_tax: {
-    gradient: ['#1e1b4b', '#3730a3', '#0f0d2e'],
-    accent: '#4ade80', accent2: '#22c55e',
-    title: 'BUSINESS • TAX • PF', title2: 'ITR • MSME • EPFO',
-    subtitle: 'ITR Filing | Udyam | BRN | PF Withdrawal & KYC',
-    pill: 'CSC BUSINESS DESK', icon: 'chart',
-  },
-  jobs_exams: {
-    gradient: ['#2d1b4e', '#6d28d9', '#160a2b'],
-    accent: '#fb923c', accent2: '#f97316',
-    title: 'GOVT JOBS & EXAMS', title2: 'FORMS • IIBF • RS-CIT',
-    subtitle: 'RPSC | RSSB | CET | REET | SSC | IIBF Exam Center',
-    pill: 'LIVE EXAM UPDATES', icon: 'briefcase',
-  },
-  travel_rto: {
-    gradient: ['#0c1f4a', '#1e40af', '#04102e'],
-    accent: '#93c5fd', accent2: '#3b82f6',
-    title: 'PASSPORT • DL • RAIL', title2: 'TRAVEL & RTO DESK',
-    subtitle: 'Passport Seva | RTO RJ-42 DL | IRCTC Tickets',
-    pill: 'TRAVEL & RTO SERVICES', icon: 'globe',
-  },
-  banking: {
-    gradient: ['#1e1b3a', '#4338ca', '#0d0a24'],
-    accent: '#4ade80', accent2: '#22c55e',
-    title: 'BANKING & AEPS', title2: 'BANK OF BARODA BC',
-    subtitle: 'New Account | Aadhaar Cash | Money Transfer',
-    pill: 'BANK OF BARODA BC', icon: 'bank',
-  },
-  pension_schemes: {
-    gradient: ['#0a3d1f', '#15803d', '#031c0d'],
-    accent: '#fde68a', accent2: '#f59e0b',
-    title: 'PENSION & SCHEMES', title2: 'JEEVAN PRAMAAN • KYC',
-    subtitle: 'Social Pension | Life Cert | Ayushman | Scholarship',
-    pill: 'WELFARE SCHEMES DESK', icon: 'heart',
-  },
-  telecom: {
-    gradient: ['#3b0a0a', '#b91c1c', '#1a0303'],
-    accent: '#fbbf24', accent2: '#f59e0b',
-    title: 'SIM & TELECOM', title2: 'AIRTEL • JIO • PORT',
-    subtitle: 'New SIM | MNP Number Port | Mobile & DTH Recharge',
-    pill: 'TELECOM POINT', icon: 'signal',
-  },
-  contact: {
-    gradient: ['#4a1010', '#991b1b', '#1a0505'],
-    accent: '#fde68a', accent2: '#fbbf24',
-    title: 'VISIT OUR CENTER', title2: 'KISHANGARH • AJMER',
-    subtitle: 'Near Ashish Medical, Krishnapuri, Ajmer Road',
-    pill: 'OPEN 9AM - 8PM DAILY', icon: 'pin',
-  },
-};
-
-function iconSvg(name, a, a2) {
-  switch (name) {
-    case 'star':
-      return `<path d="M50 6 L62 38 L96 38 L68 60 L80 94 L50 74 L20 94 L32 60 L4 38 L38 38 Z" fill="${a}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="50" cy="52" r="9" fill="${a2}"/>`;
-    case 'fingerprint':
-      return `<circle cx="50" cy="50" r="34" fill="none" stroke="${a}" stroke-width="3.5"/><circle cx="50" cy="50" r="25" fill="none" stroke="${a}" stroke-width="3.5"/><circle cx="50" cy="50" r="16" fill="none" stroke="${a}" stroke-width="3.5"/><circle cx="50" cy="50" r="7" fill="${a2}"/>`;
-    case 'chip':
-      return `<rect x="14" y="28" width="72" height="44" rx="6" fill="${a}"/><rect x="24" y="42" width="20" height="16" rx="3" fill="#0b1e3a"/><rect x="52" y="42" width="26" height="4" fill="#0b1e3a"/><rect x="52" y="50" width="26" height="4" fill="#0b1e3a"/><rect x="52" y="58" width="18" height="4" fill="#0b1e3a"/><rect x="30" y="16" width="40" height="10" rx="3" fill="${a2}"/>`;
-    case 'seal':
-      return `<circle cx="50" cy="40" r="26" fill="none" stroke="${a}" stroke-width="4.5"/><circle cx="50" cy="40" r="18" fill="${a}" fill-opacity="0.35"/><path d="M40 40 L47 47 L62 32" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 66 L26 92 L42 82 L50 92 L58 82 L74 92 L66 66 Z" fill="${a2}"/>`;
-    case 'rings':
-      return `<circle cx="36" cy="56" r="22" fill="none" stroke="${a}" stroke-width="7"/><circle cx="64" cy="56" r="22" fill="none" stroke="#ffffff" stroke-width="7"/><polygon points="64,18 74,30 64,40 54,30" fill="${a}"/>`;
-    case 'baby':
-      return `<rect x="20" y="12" width="60" height="76" rx="8" fill="${a}" stroke="#fff" stroke-width="2"/><path d="M32 32 H68 M32 46 H68 M32 60 H54" stroke="#0b1e3a" stroke-width="4.5" stroke-linecap="round"/><circle cx="72" cy="70" r="14" fill="${a2}" stroke="#0b1e3a" stroke-width="3"/>`;
-    case 'shield':
-      return `<path d="M50 10 L84 24 L84 54 Q84 80 50 92 Q16 80 16 54 L16 24 Z" fill="${a}" stroke="#fff" stroke-width="2"/><path d="M35 52 L46 63 L66 40" stroke="#0b1e3a" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
-    case 'chart':
-      return `<rect x="14" y="14" width="72" height="72" rx="6" fill="none" stroke="${a}" stroke-width="4"/><rect x="24" y="54" width="12" height="22" fill="${a2}"/><rect x="44" y="40" width="12" height="36" fill="${a}"/><rect x="64" y="28" width="12" height="48" fill="${a2}"/>`;
-    case 'briefcase':
-      return `<rect x="12" y="34" width="76" height="48" rx="6" fill="${a}" stroke="#fff" stroke-width="2"/><rect x="34" y="22" width="32" height="14" rx="3" fill="none" stroke="${a2}" stroke-width="4"/><path d="M38 58 L47 67 L66 46" stroke="#0b1e3a" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
-    case 'globe':
-      return `<circle cx="50" cy="50" r="35" fill="none" stroke="${a}" stroke-width="4"/><ellipse cx="50" cy="50" rx="16" ry="35" fill="none" stroke="${a}" stroke-width="3"/><path d="M15 50 H85 M22 32 H78 M22 68 H78" stroke="${a2}" stroke-width="3"/>`;
-    case 'bank':
-      return `<path d="M50 10 L88 32 H12 Z" fill="${a}"/><rect x="20" y="38" width="8" height="40" fill="${a2}"/><rect x="36" y="38" width="8" height="40" fill="${a}"/><rect x="56" y="38" width="8" height="40" fill="${a}"/><rect x="72" y="38" width="8" height="40" fill="${a2}"/><rect x="12" y="80" width="76" height="8" fill="${a}"/>`;
-    case 'heart':
-      return `<path d="M50 86 L18 56 Q10 46 10 33 Q10 18 25 18 Q35 18 44 29 L50 37 L56 29 Q65 18 75 18 Q90 18 90 33 Q90 46 82 56 Z" fill="${a}"/><path d="M40 48 H60 M50 38 V58" stroke="#0b1e3a" stroke-width="7" stroke-linecap="round"/>`;
-    case 'signal':
-      return `<rect x="18" y="16" width="44" height="68" rx="6" fill="${a}" stroke="#fff" stroke-width="2"/><rect x="26" y="36" width="28" height="24" rx="3" fill="#0b1e3a"/><path d="M72 34 Q86 50 72 66 M80 24 Q98 50 80 76" fill="none" stroke="${a2}" stroke-width="4" stroke-linecap="round"/>`;
-    case 'pin':
-      return `<path d="M50 8 C34 8 22 20 22 36 C22 58 50 92 50 92 C50 92 78 58 78 36 C78 20 66 8 50 8 Z" fill="${a}" stroke="#fff" stroke-width="2"/><circle cx="50" cy="36" r="12" fill="#0b1e3a"/>`;
-    default:
-      return `<circle cx="50" cy="50" r="30" fill="${a}"/>`;
-  }
-}
-
-function buildBannerSvg(key) {
-  const t = BANNER_THEME[key] || BANNER_THEME.welcome;
-  const [c1, c2, c3] = t.gradient;
-  const a = t.accent;
-  const a2 = t.accent2 || t.accent;
-  const W = 1200;
-  const H = 628;
-  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const textX = 78;
-  const title1Size = t.title.length > 18 ? 48 : 54;
-  const title2Size = t.title2.length > 22 ? 32 : 36;
-  const pillWidth = Math.max(270, t.pill.length * 14 + 68);
-  const icon = iconSvg(t.icon, a, a2);
-
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="${c1}"/><stop offset="0.52" stop-color="${c2}"/><stop offset="1" stop-color="${c3}"/>
-    </linearGradient>
-    <radialGradient id="glowA" cx="0.86" cy="0.42" r="0.55">
-      <stop offset="0" stop-color="${a}" stop-opacity="0.32"/><stop offset="1" stop-color="${a}" stop-opacity="0"/>
-    </radialGradient>
-    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
-      <path d="M44 0 L0 0 0 44" fill="none" stroke="#fff" stroke-opacity="0.055" stroke-width="1"/>
-    </pattern>
-  </defs>
-  <rect width="${W}" height="${H}" fill="url(#bg)"/>
-  <rect width="${W}" height="${H}" fill="url(#grid)"/>
-  <rect width="${W}" height="${H}" fill="url(#glowA)"/>
-  <rect x="0" y="0" width="${W}" height="9" fill="${a}"/>
-  <rect x="46" y="72" width="8" height="440" rx="4" fill="${a}"/>
-  <rect x="${textX}" y="78" rx="22" ry="22" width="${pillWidth}" height="44" fill="${a}" fill-opacity="0.16" stroke="${a}" stroke-width="2"/>
-  <circle cx="${textX + 24}" cy="100" r="6" fill="${a}"/>
-  <text x="${textX + 42}" y="107" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="${a}" letter-spacing="1.4">${esc(t.pill)}</text>
-  <text x="${textX}" y="206" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="${title1Size}" font-weight="800" fill="#ffffff">${esc(t.title)}</text>
-  <text x="${textX}" y="256" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="${title2Size}" font-weight="700" fill="${a}">${esc(t.title2)}</text>
-  <rect x="${textX}" y="280" width="180" height="4" rx="2" fill="${a}"/>
-  <rect x="${textX + 190}" y="280" width="54" height="4" rx="2" fill="${a2}" fill-opacity="0.6"/>
-  <text x="${textX}" y="328" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="22" font-weight="500" fill="#e2e8f0">${esc(t.subtitle)}</text>
-  <text x="${textX}" y="416" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="25" font-weight="800" fill="${a}">STAR E-MITRA &amp; SK-EMITRA</text>
-  <text x="${textX}" y="452" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="17" font-weight="600" fill="#cbd5e1">CSC CENTER  |  BANK OF BARODA BC  |  IIBF EXAM CENTER</text>
-  <text x="${textX}" y="484" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="16" font-weight="500" fill="#94a3b8">Near Ashish Medical, Krishnapuri, Kishangarh (Raj.)  |  9AM-8PM</text>
-  <circle cx="1015" cy="274" r="134" fill="none" stroke="${a}" stroke-opacity="0.16" stroke-width="2"/>
-  <circle cx="1015" cy="274" r="114" fill="#000000" fill-opacity="0.36" stroke="${a}" stroke-width="5"/>
-  <circle cx="1015" cy="274" r="96" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="2"/>
-  <g transform="translate(942.5, 201.5) scale(1.45)">${icon}</g>
-  <text x="1015" y="438" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="${a}" letter-spacing="2">OFFICIAL DESK</text>
-  <rect x="0" y="${H - 52}" width="${W}" height="52" fill="#000000" fill-opacity="0.45"/>
-  <rect x="0" y="${H - 52}" width="${W}" height="2" fill="${a}"/>
-  <polygon points="56,${H - 36} 59,${H - 28} 68,${H - 28} 61,${H - 23} 64,${H - 15} 56,${H - 20} 48,${H - 15} 51,${H - 23} 44,${H - 28} 53,${H - 28}" fill="${a}"/>
-  <text x="78" y="${H - 19}" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="${a}">STAR E-MITRA &amp; SK-EMITRA</text>
-  <text x="${W - 46}" y="${H - 19}" text-anchor="end" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="16" font-weight="600" fill="#e2e8f0">NEAR ASHISH MEDICAL, KRISHNAPURI, KISHANGARH</text>
-</svg>`;
-}
-
-async function getBannerBuffer(key) {
-  const safeKey = BANNER_THEME[key] ? key : 'welcome';
-  const custom = path.join(BANNERS_DIR, `${safeKey}.png`);
-  if (fs.existsSync(custom)) return fs.readFileSync(custom);
-  if (bannerCache.has(safeKey)) return bannerCache.get(safeKey);
-  if (!sharp) return null;
-  const buf = await sharp(Buffer.from(buildBannerSvg(safeKey), 'utf8'), { density: 144 })
-    .resize(1200, 628, { fit: 'cover' })
-    .png({ compressionLevel: 8 })
-    .toBuffer();
-  bannerCache.set(safeKey, buf);
-  return buf;
-}
-
-function bannerUrl(key) {
-  const safeKey = BANNER_THEME[key] ? key : 'welcome';
-  return `${HOSTED_URL}/banner/${safeKey}.png?v=${BANNER_VERSION}`;
 }
 
 /* =========================================================================
@@ -3890,17 +3635,6 @@ app.get('/dashboard', (_req, res) => {
     document.getElementById('tkNote').focus();
   }
 
-  function switchTab(id) {
-    ['inbox', 'leads', 'analytics', 'rates'].forEach(function(t) {
-      document.getElementById('tab_' + t).classList.add('hide');
-    });
-    document.getElementById('tab_' + id).classList.remove('hide');
-    document.querySelectorAll('.tab').forEach(function(b) {
-      if (b.getAttribute('data-tab') === id) b.classList.add('active');
-      else b.classList.remove('active');
-    });
-  }
-
   function jumpToInbox(waId) {
     switchTab('inbox');
     openConvo(waId, false);
@@ -4167,6 +3901,30 @@ app.get('/dashboard', (_req, res) => {
     var d = await res.json();
     document.getElementById('reviewMsg').textContent = d.ok ? '✅ Google Review लिंक सेव हो गया!' : '❌ विफल';
   }
+
+  async function openConvo(waId, silent) {
+    if (!waId) return;
+    currentWaId = waId;
+    var res = await fetch('/api/inbox/' + encodeURIComponent(waId), { headers: { 'x-admin-pin': savedPin } });
+    if (!res.ok) return;
+    var d = await res.json();
+    var c = d.conversation || { customer_name: waId, wa_id: waId, assigned_to: 'Unassigned', bot_paused: false };
+    currentPaused = Boolean(c.bot_paused);
+    document.getElementById('chatTitle').textContent = c.customer_name + ' (+' + waId + ')';
+    document.getElementById('chatSub').textContent = 'विषय: ' + (c.last_topic || 'सामान्य');
+    document.getElementById('chatControls').classList.remove('hide');
+    document.getElementById('assignSelect').value = c.assigned_to || 'Unassigned';
+    var pb = document.getElementById('pauseBtn');
+    pb.textContent = currentPaused ? '▶️ Bot चालू करें' : '⏸️ Bot Pause';
+    pb.className = 'btn ' + (currentPaused ? 'green' : 'amber');
+
+    var box = document.getElementById('chatMsgs');
+    function tick(st) {
+      if (st === 'read') return '<span style="color:#38bdf8">✓✓ Read</span>';
+      if (st === 'delivered') return '✓✓';
+      if (st === 'failed') return '❌ Failed';
+      return '✓';
+    }
     box.innerHTML = d.messages.length ? d.messages.map(function(m) {
       return '<div class="bubble ' + (m.direction === 'in' ? 'b-in' : 'b-out') + '">' + esc(m.body) +
         '<div class="b-meta"><span>' + esc(m.sender) + '</span><span>' + (m.direction === 'out' ? tick(m.status) : '') + '</span></div></div>';
@@ -4258,6 +4016,18 @@ app.get('/dashboard', (_req, res) => {
 
 /* --- 1-CLICK EDITABLE MS WORD (.doc) RATE LIST --- */
 app.get('/download-price-list.doc', (_req, res) => {
+  const rowsHtml = Object.entries(SERVICES)
+    .filter(([k]) => k !== 'contact')
+    .map(([k, s], idx) => {
+      const r = customRates[k] || {};
+      return `<tr><td style="text-align:center">${idx + 1}</td><td><b>${escapeHtml(s.titleHi)}</b><br><span style="color:#475569;font-size:11px">${escapeHtml(s.titleEn)}</span></td><td>${escapeHtml(s.docsShort || '')}</td><td>${escapeHtml(s.timeShort || '')}</td><td style="background:#fef9c3;font-weight:bold;text-align:center">${escapeHtml(r.price || '₹ ______')}</td><td>${escapeHtml(r.note || '')}</td></tr>`;
+    }).join('');
+  const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:'Mangal',Calibri,Arial,sans-serif}table{width:100%;border-collapse:collapse;font-size:10.5pt}th{background:#0b1e3a;color:#fbbf24;padding:7px;border:1px solid #334155}td{padding:6px;border:1px solid #cbd5e1}</style></head><body><h2 style="text-align:center">⭐ STAR E-MITRA &amp; SK-Emitra — आधिकारिक रेट लिस्ट</h2><table><thead><tr><th>क्र.</th><th>सेवा</th><th>दस्तावेज़</th><th>समय</th><th>मेरा रेट (₹)</th><th>नोट</th></tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+  res.setHeader('Content-Type', 'application/msword; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="STAR_EMITRA_Service_Price_List.doc"');
+  res.send('\ufeff' + wordHtml);
+});
+
 /* --- 1-CLICK PRINTABLE CUSTOMER APPLICATION RECEIPT SLIP (/receipt/:tokenId) --- */
 app.get('/receipt/:tokenId', (req, res) => {
   const tk = String(req.params.tokenId || '').trim().toUpperCase();
