@@ -1868,13 +1868,6 @@ const GEMINI_MULTIMODAL_MODELS = [
   'gemini-2.5-flash',
 ];
 
-const GEMINI_MULTIMODAL_MODELS = [
-  'gemini-3.8-flash',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-];
-
 function buildSystemPrompt() {
   return (
     'You are the Senior Digital Research Advisor of STAR E-MITRA & SK-Emitra (Authorized CSC Center, Bank of Baroda BC & IIBF Exam Center), Kishangarh (Ajmer, Rajasthan).\n' +
